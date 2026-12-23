@@ -68,6 +68,20 @@ final class WirdPlatformBridge {
     }
   }
 
+  /// Toggles Android `FLAG_KEEP_SCREEN_ON` safely during Mushaf recitation.
+  Future<void> setKeepScreenOn({required bool enabled}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('setKeepScreenOn', <String, bool>{
+        'enabled': enabled,
+      });
+    } on Object {
+      // Ignore safely in tests or unsupported platforms.
+    }
+  }
+
   /// Pushes a 7-day prayer + Hijri snapshot to Android SharedPreferences so
   /// home-screen widgets stay autonomous across prayer transitions and reboots.
   Future<void> updateHomeWidgets({

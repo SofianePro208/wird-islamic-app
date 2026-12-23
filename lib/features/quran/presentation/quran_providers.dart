@@ -209,6 +209,39 @@ final quranPaperStyleProvider =
       QuranPaperStyleNotifier.new,
     );
 
+/// Persists whether the screen stays awake while viewing the Mushaf reader.
+final class QuranWakelockNotifier extends Notifier<bool> {
+  static const _kKey = 'quran_keep_screen_on';
+
+  @override
+  bool build() => ref.watch(sharedPreferencesProvider).getBool(_kKey) ?? false;
+
+  Future<void> setEnabled({required bool enabled}) async {
+    state = enabled;
+    await ref.read(sharedPreferencesProvider).setBool(_kKey, enabled);
+  }
+}
+
+final quranWakelockProvider = NotifierProvider<QuranWakelockNotifier, bool>(
+  QuranWakelockNotifier.new,
+);
+
+/// Pure helper managing memorization hide/reveal rendering for ayahs.
+abstract final class MemorizationMaskHelper {
+  static String keyFor(int surahId, int ayahNumber) => '$surahId:$ayahNumber';
+
+  /// Returns the masked placeholder text for a hidden ayah, optionally showing
+  /// only its opening word as a gentle memorization cue.
+  static String maskedText(String uthmaniText, {required bool showFirstWord}) {
+    final trimmed = uthmaniText.trim();
+    if (!showFirstWord || trimmed.isEmpty) {
+      return '• • • • •';
+    }
+    final firstWord = trimmed.split(RegExp(r'\s+')).first;
+    return '$firstWord  • • •';
+  }
+}
+
 /// Manages live debounced FTS5 Quran search state.
 final class QuranSearchState {
   const QuranSearchState({

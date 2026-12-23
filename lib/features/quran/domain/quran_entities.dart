@@ -37,7 +37,7 @@ enum QuranReadingMode {
 enum QuranPaperStyle {
   themeDefault('تلقائي', 0x00000000, 0x00000000),
   ivory('عاجي مريح', 0xFFFFFCF6, 0xFF1A2220),
-  sepia('دافئ ليلي', 0xFFF4E9D4, 0xFF2B2114),
+  sepia('الورق الدافئ', 0xFFF4E9D4, 0xFF2B2114),
   pure('أبيض نقي', 0xFFFFFFFF, 0xFF141B19),
   night('داكن هادئ', 0xFF121C1A, 0xFFECE7DC);
 

@@ -59,6 +59,14 @@ class _NoopNotificationService implements AdhanNotificationService {
       const Success(null);
 
   @override
+  Future<void> syncKhatmahReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override

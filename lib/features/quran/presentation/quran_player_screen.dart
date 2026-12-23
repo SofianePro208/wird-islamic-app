@@ -11,6 +11,7 @@ import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../data/quran_audio_handler.dart';
 import '../domain/audio_entities.dart';
 import 'quran_providers.dart';
 import 'tafsir_audio_providers.dart';
@@ -422,6 +423,78 @@ class QuranPlayerScreen extends ConsumerWidget {
                             unawaited(handler.setPlaybackSpeed(spd)),
                       );
                     }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const WirdSectionHeader(title: 'مؤقت النوم'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.bedtime_outlined,
+                        color: snapshot.hasActiveSleepTimer
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          snapshot.stopAtEndOfSurah
+                              ? 'سيتوقف التشغيل عند نهاية السورة الحالية'
+                              : snapshot.sleepTimerRemaining != null
+                              ? 'يتوقف خلال ${_formatDuration(snapshot.sleepTimerRemaining!)}'
+                              : 'إيقاف التلاوة تلقائياً مع خفض تدريجي للصوت',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: snapshot.hasActiveSleepTimer
+                                ? theme.colorScheme.primary
+                                : null,
+                          ),
+                        ),
+                      ),
+                      if (snapshot.hasActiveSleepTimer)
+                        TextButton(
+                          onPressed: handler.cancelSleepTimer,
+                          child: const Text('إلغاء'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final mins
+                          in QuranAudioHandler.supportedSleepMinutes)
+                        ChoiceChip(
+                          label: Text(
+                            '${ArabicNormalizer.formatNumber(mins, useArabicDigits: useArabicDigits)} د',
+                          ),
+                          selected:
+                              snapshot.sleepTimerRemaining != null &&
+                                  snapshot.sleepTimerRemaining!.inMinutes ==
+                                      mins - 1 ||
+                              (snapshot.sleepTimerRemaining?.inSeconds ==
+                                  mins * 60),
+                          onSelected: (_) =>
+                              handler.startSleepTimer(Duration(minutes: mins)),
+                        ),
+                      ChoiceChip(
+                        label: const Text('نهاية السورة'),
+                        selected: snapshot.stopAtEndOfSurah,
+                        onSelected: (selected) => unawaited(
+                          handler.setSleepAtEndOfSurah(enabled: selected),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

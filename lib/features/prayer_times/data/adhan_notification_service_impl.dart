@@ -22,6 +22,10 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
   void Function(String route)? _onTapRoute;
+  ({bool enabled, int hour, int minute})? _khatmahReminder;
+
+  static const int _khatmahReminderBaseId = 3500;
+  static const String khatmahRoutePayload = 'route:/quran/khatmah';
 
   static const String silentChannelId = 'wird_adhan_ch_silent_v2';
   static const String silentChannelName = 'تنبيهات الصلاة — صامت';
@@ -411,6 +415,16 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         }
       }
 
+      final cachedKhatmah = _khatmahReminder;
+      if (cachedKhatmah != null && cachedKhatmah.enabled) {
+        await _scheduleKhatmahSlots(
+          hour: cachedKhatmah.hour,
+          minute: cachedKhatmah.minute,
+          now: now,
+          scheduleMode: scheduleMode,
+        );
+      }
+
       return Success<int>(scheduledCount);
     } on Object catch (error) {
       return Err<int>(
@@ -531,6 +545,75 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
           message: 'تعذّر إرسال إشعار الاختبار.',
           cause: error,
         ),
+      );
+    }
+  }
+
+  @override
+  Future<void> syncKhatmahReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {
+    _khatmahReminder = (
+      enabled: enabled,
+      hour: hour.clamp(0, 23),
+      minute: minute.clamp(0, 59),
+    );
+    try {
+      await initialize();
+      for (var i = 0; i < 7; i++) {
+        await _plugin.cancel(id: _khatmahReminderBaseId + i);
+      }
+      if (!enabled) {
+        return;
+      }
+      final perms = await getPermissionStatus();
+      if (!perms.notificationsGranted) {
+        return;
+      }
+      final scheduleMode = perms.exactAlarmsGranted
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+      await _scheduleKhatmahSlots(
+        hour: hour.clamp(0, 23),
+        minute: minute.clamp(0, 59),
+        now: now,
+        scheduleMode: scheduleMode,
+      );
+    } on Object {
+      // Fail gracefully when notification permissions are absent or unsupported.
+    }
+  }
+
+  Future<void> _scheduleKhatmahSlots({
+    required int hour,
+    required int minute,
+    required DateTime now,
+    required AndroidScheduleMode scheduleMode,
+  }) async {
+    final nowUtc = now.toUtc();
+    for (var i = 0; i < 7; i++) {
+      final candidate = DateTime(
+        now.year,
+        now.month,
+        now.day + i,
+        hour,
+        minute,
+      );
+      final tzAt = tz.TZDateTime.from(candidate.toUtc(), tz.local);
+      if (!tzAt.toUtc().isAfter(nowUtc)) {
+        continue;
+      }
+      await _plugin.zonedSchedule(
+        id: _khatmahReminderBaseId + i,
+        title: 'ورد الختمة اليومي — وِرد',
+        body: 'حان وقت وردك اليومي من القرآن الكريم. افتح خطة الختمة وتابع إنجازك.',
+        scheduledDate: tzAt,
+        notificationDetails: _smartReminderDetails(),
+        androidScheduleMode: scheduleMode,
+        payload: khatmahRoutePayload,
       );
     }
   }

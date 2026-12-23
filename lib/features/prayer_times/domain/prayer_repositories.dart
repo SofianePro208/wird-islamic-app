@@ -40,6 +40,12 @@ abstract interface class AdhanNotificationService {
   });
   Future<void> cancelAll();
   Future<Result<void>> sendTestNotification({AdhanSoundOption? sound});
+  Future<void> syncKhatmahReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {}
   void setNotificationTapHandler(void Function(String route) onRoute) {}
   Future<String?> takeLaunchRoute() async => null;
 }

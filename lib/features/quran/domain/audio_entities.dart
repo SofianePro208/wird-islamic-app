@@ -169,6 +169,8 @@ final class QuranAudioSnapshot {
     this.repeatMode = AudioRepeatMode.off,
     this.rangeStartAyah = 1,
     this.rangeEndAyah = 7,
+    this.sleepTimerRemaining,
+    this.stopAtEndOfSurah = false,
     this.errorMessage,
   });
 
@@ -188,7 +190,12 @@ final class QuranAudioSnapshot {
   final AudioRepeatMode repeatMode;
   final int rangeStartAyah;
   final int rangeEndAyah;
+  final Duration? sleepTimerRemaining;
+  final bool stopAtEndOfSurah;
   final String? errorMessage;
+
+  bool get hasActiveSleepTimer =>
+      sleepTimerRemaining != null || stopAtEndOfSurah;
 
   QuranAudioSnapshot copyWith({
     bool? isActive,
@@ -207,6 +214,9 @@ final class QuranAudioSnapshot {
     AudioRepeatMode? repeatMode,
     int? rangeStartAyah,
     int? rangeEndAyah,
+    Duration? sleepTimerRemaining,
+    bool clearSleepTimer = false,
+    bool? stopAtEndOfSurah,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -227,6 +237,10 @@ final class QuranAudioSnapshot {
       repeatMode: repeatMode ?? this.repeatMode,
       rangeStartAyah: rangeStartAyah ?? this.rangeStartAyah,
       rangeEndAyah: rangeEndAyah ?? this.rangeEndAyah,
+      sleepTimerRemaining: clearSleepTimer
+          ? null
+          : (sleepTimerRemaining ?? this.sleepTimerRemaining),
+      stopAtEndOfSurah: stopAtEndOfSurah ?? this.stopAtEndOfSurah,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }

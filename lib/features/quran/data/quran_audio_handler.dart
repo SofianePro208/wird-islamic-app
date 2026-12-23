@@ -73,6 +73,11 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _audioSessionConfigured = false;
   bool _wasPlayingBeforeInterruption = false;
   bool _disposed = false;
+  Timer? _sleepTimer;
+  DateTime? _sleepDeadline;
+
+  static const Duration _fadeOutWindow = Duration(seconds: 5);
+  static const List<int> supportedSleepMinutes = [5, 10, 15, 30, 45, 60];
 
   QuranAudioSnapshot get snapshot => _snapshot;
   Stream<QuranAudioSnapshot> get snapshotStream => _snapshotController.stream;
@@ -205,6 +210,12 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> _handlePlaybackCompleted() async {
+    if (_snapshot.stopAtEndOfSurah) {
+      cancelSleepTimer();
+      await _player.setVolume(1.0);
+      await pause();
+      return;
+    }
     if (_snapshot.repeatMode == AudioRepeatMode.range &&
         _snapshot.isAyahByAyah) {
       await seekToAyah(_snapshot.rangeStartAyah);
@@ -219,6 +230,10 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> _applyLoopMode(AudioRepeatMode mode) async {
+    if (_snapshot.stopAtEndOfSurah) {
+      await _player.setLoopMode(LoopMode.off);
+      return;
+    }
     final loop = switch (mode) {
       AudioRepeatMode.off => LoopMode.off,
       AudioRepeatMode.ayah =>
@@ -227,6 +242,74 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       AudioRepeatMode.surah => LoopMode.all,
     };
     await _player.setLoopMode(loop);
+  }
+
+  /// Starts a countdown sleep timer that smoothly fades out audio over the
+  /// final 5 seconds, pauses playback, and restores volume to `1.0`.
+  void startSleepTimer(Duration duration) {
+    cancelSleepTimer();
+    if (duration <= Duration.zero) {
+      return;
+    }
+    _sleepDeadline = DateTime.now().add(duration);
+    _emit(
+      _snapshot.copyWith(
+        sleepTimerRemaining: duration,
+        stopAtEndOfSurah: false,
+      ),
+    );
+    unawaited(_applyLoopMode(_snapshot.repeatMode));
+
+    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final deadline = _sleepDeadline;
+      if (_disposed || deadline == null) {
+        timer.cancel();
+        return;
+      }
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) {
+        unawaited(_finishSleepTimer());
+        return;
+      }
+      if (remaining <= _fadeOutWindow) {
+        final fraction =
+            (remaining.inMilliseconds / _fadeOutWindow.inMilliseconds).clamp(
+              0.1,
+              1.0,
+            );
+        unawaited(_player.setVolume(fraction));
+      }
+      _emit(_snapshot.copyWith(sleepTimerRemaining: remaining));
+    });
+  }
+
+  /// Configures recitation to pause automatically when the current surah ends.
+  Future<void> setSleepAtEndOfSurah({required bool enabled}) async {
+    cancelSleepTimer();
+    _emit(_snapshot.copyWith(stopAtEndOfSurah: enabled, clearSleepTimer: true));
+    await _applyLoopMode(_snapshot.repeatMode);
+  }
+
+  /// Cancels any active sleep timer and restores full playback volume safely.
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepDeadline = null;
+    if (_snapshot.hasActiveSleepTimer) {
+      _emit(_snapshot.copyWith(clearSleepTimer: true, stopAtEndOfSurah: false));
+      unawaited(_player.setVolume(1.0));
+      unawaited(_applyLoopMode(_snapshot.repeatMode));
+    }
+  }
+
+  Future<void> _finishSleepTimer() async {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepDeadline = null;
+    _emit(_snapshot.copyWith(clearSleepTimer: true, stopAtEndOfSurah: false));
+    await pause();
+    await _player.setVolume(1.0);
+    await _applyLoopMode(_snapshot.repeatMode);
   }
 
   Future<void> setQuranRepeatMode(AudioRepeatMode mode) async {
@@ -289,6 +372,8 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    cancelSleepTimer();
+    await _player.setVolume(1.0);
     await _player.stop();
     _emit(_snapshot.copyWith(isActive: false, isPlaying: false));
     await super.stop();
@@ -367,12 +452,15 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
-  /// Releases all stream subscriptions, controllers, and the underlying player.
+  /// Releases all stream subscriptions, timers, controllers, and the player.
   Future<void> dispose() async {
     if (_disposed) {
       return;
     }
     _disposed = true;
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepDeadline = null;
     for (final sub in _subscriptions) {
       await sub.cancel();
     }

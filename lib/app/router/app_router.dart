@@ -9,6 +9,8 @@ import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
 import '../../features/qibla/presentation/qibla_screen.dart';
+import '../../features/quran/presentation/ayah_share_card_screen.dart';
+import '../../features/quran/presentation/khatmah_screen.dart';
 import '../../features/quran/presentation/mushaf_reader_screen.dart';
 import '../../features/quran/presentation/quran_downloads_screen.dart';
 import '../../features/quran/presentation/quran_hub_screen.dart';
@@ -27,6 +29,8 @@ abstract final class AppRoutes {
   static const String quranSearch = '/quran/search';
   static const String quranPlayer = '/quran/player';
   static const String quranDownloads = '/quran/downloads';
+  static const String quranKhatmah = '/quran/khatmah';
+  static const String quranShareCard = '/quran/share-card';
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
@@ -109,6 +113,33 @@ GoRouter createAppRouter() {
                     name: 'quranDownloads',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const QuranDownloadsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'khatmah',
+                    name: 'quranKhatmah',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const KhatmahScreen(),
+                  ),
+                  GoRoute(
+                    path: 'share-card',
+                    name: 'quranShareCard',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) {
+                      final surah =
+                          int.tryParse(
+                            state.uri.queryParameters['surah'] ?? '',
+                          ) ??
+                          1;
+                      final ayah =
+                          int.tryParse(
+                            state.uri.queryParameters['ayah'] ?? '',
+                          ) ??
+                          1;
+                      return AyahShareCardScreen(
+                        surahId: surah,
+                        startAyah: ayah,
+                      );
+                    },
                   ),
                 ],
               ),
