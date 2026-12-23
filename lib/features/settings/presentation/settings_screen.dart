@@ -1,0 +1,522 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_theme.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/errors/failures.dart';
+import '../../../core/providers/core_providers.dart';
+import '../../../core/storage/user_preferences.dart';
+import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/state_views.dart';
+
+/// Complete Phase 1 settings screen persisting all preferences locally via
+/// [UserPreferencesNotifier] with explicit error reporting.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  void _showFailureIfAny(BuildContext context, Failure? failure) {
+    if (failure == null || !context.mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(failure.message),
+        backgroundColor: Theme.of(context).colorScheme.error,
+      ),
+    );
+  }
+
+  Future<void> _pickCalculationMethod(
+    BuildContext context,
+    WidgetRef ref,
+    CalculationMethodId current,
+  ) async {
+    final selected = await showModalBottomSheet<CalculationMethodId>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          builder: (context, scrollController) {
+            return ListView.separated(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              itemCount: CalculationMethodId.values.length + 1,
+              separatorBuilder: (context, index) =>
+                  index == 0 ? const SizedBox(height: 8) : const Divider(),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      'اختر هيئة حساب مواقيت الصلاة',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  );
+                }
+                final method = CalculationMethodId.values[index - 1];
+                final isSelected = method == current;
+                final angleDetail = method.ishaAngle > 0
+                    ? 'الفجر ${method.fajrAngle}° • العشاء ${method.ishaAngle}°'
+                    : 'الفجر ${method.fajrAngle}° • العشاء بفترة ثابتة بعد المغرب';
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  title: Text(
+                    method.labelAr,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: isSelected ? theme.colorScheme.primary : null,
+                    ),
+                  ),
+                  subtitle: Text(angleDetail, style: theme.textTheme.bodySmall),
+                  trailing: isSelected
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          color: theme.colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(method),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    if (selected != null && selected != current) {
+      final failure = await ref
+          .read(userPreferencesProvider.notifier)
+          .setCalculationMethod(selected);
+      if (context.mounted) {
+        _showFailureIfAny(context, failure);
+      }
+    }
+  }
+
+  Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعادة ضبط الإعدادات؟'),
+        content: const Text(
+          'سيتم إرجاع المظهر وحجم الخط وهيئة الحساب إلى القيم الافتراضية '
+          '(وزارة الشؤون الدينية الجزائرية ورواية حفص).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('إعادة الضبط'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final failure = await ref
+          .read(userPreferencesProvider.notifier)
+          .resetAll();
+      if (!context.mounted) {
+        return;
+      }
+      if (failure != null) {
+        _showFailureIfAny(context, failure);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تمت إعادة ضبط الإعدادات بنجاح.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final prefs = ref.watch(userPreferencesProvider);
+    final notifier = ref.read(userPreferencesProvider.notifier);
+
+    final uiScaleText = ArabicNormalizer.formatNumber(
+      (prefs.uiFontScale * 100).round(),
+      useArabicDigits: prefs.useArabicDigits,
+    );
+    final quranScaleText = ArabicNormalizer.formatNumber(
+      (prefs.quranFontScale * 100).round(),
+      useArabicDigits: prefs.useArabicDigits,
+    );
+    final hijriText = prefs.hijriOffsetDays == 0
+        ? ArabicNormalizer.formatNumber(
+            0,
+            useArabicDigits: prefs.useArabicDigits,
+          )
+        : '${prefs.hijriOffsetDays > 0 ? '+' : ''}'
+              '${ArabicNormalizer.formatNumber(prefs.hijriOffsetDays, useArabicDigits: prefs.useArabicDigits)}';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          const WirdSectionHeader(title: 'المظهر والخطوط'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('سمة التطبيق', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<ThemeModePreference>(
+                      segments: const [
+                        ButtonSegment(
+                          value: ThemeModePreference.system,
+                          label: Text('تلقائي'),
+                          icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                        ),
+                        ButtonSegment(
+                          value: ThemeModePreference.light,
+                          label: Text('نهاري'),
+                          icon: Icon(Icons.light_mode_rounded, size: 18),
+                        ),
+                        ButtonSegment(
+                          value: ThemeModePreference.dark,
+                          label: Text('ليلي'),
+                          icon: Icon(Icons.dark_mode_rounded, size: 18),
+                        ),
+                      ],
+                      selected: {prefs.themeMode},
+                      onSelectionChanged: (selection) async {
+                        final failure = await notifier.setThemeMode(
+                          selection.first,
+                        );
+                        if (context.mounted) {
+                          _showFailureIfAny(context, failure);
+                        }
+                      },
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Divider(),
+                  ),
+                  _ScaleHeader(label: 'حجم خط الواجهة', value: '$uiScaleText%'),
+                  Slider(
+                    value: prefs.uiFontScale,
+                    min: AppConstants.minUiFontScale,
+                    max: AppConstants.maxUiFontScale,
+                    divisions: 10,
+                    onChanged: (value) async {
+                      final failure = await notifier.setUiFontScale(value);
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _ScaleHeader(
+                    label: 'حجم الخط القرآني',
+                    value: '$quranScaleText%',
+                  ),
+                  Slider(
+                    value: prefs.quranFontScale,
+                    min: AppConstants.minQuranFontScale,
+                    max: AppConstants.maxQuranFontScale,
+                    divisions: 19,
+                    onChanged: (value) async {
+                      final failure = await notifier.setQuranFontScale(value);
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ext.mushafSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: ext.cardBorder),
+                    ),
+                    child: Text(
+                      '﴿ إِنَّ مَعَ الْعُسْرِ يُسْرًا ﴾',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppConstants.quranFontFamily,
+                        fontSize: 18 * prefs.quranFontScale,
+                        height: 1.9,
+                        color: ext.mushafText,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Divider(),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'استخدام الأرقام العربية المشرقية (٠١٢٣)',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    subtitle: Text(
+                      prefs.useArabicDigits ? 'مثال: ١٢:٣٠' : 'مثال: 12:30',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    value: prefs.useArabicDigits,
+                    onChanged: (enabled) async {
+                      final failure = await notifier.setUseArabicDigits(
+                        enabled: enabled,
+                      );
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 22),
+          const WirdSectionHeader(title: 'الصلاة والتلاوة والتقويم'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.mosque_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('هيئة حساب مواقيت الصلاة'),
+                  subtitle: Text(prefs.calculationMethod.labelAr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _pickCalculationMethod(
+                    context,
+                    ref,
+                    prefs.calculationMethod,
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.notifications_active_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('الأذان وتعديل الدقائق اليدوي'),
+                  subtitle: const Text(
+                    'تنبيهات الصلاة، المنبه الدقيق، وتعديل الوقت (-30 إلى +30)',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.prayerSettings),
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'مذهب حساب العصر',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<MadhabPreference>(
+                          segments: const [
+                            ButtonSegment(
+                              value: MadhabPreference.shafi,
+                              label: Text('مالكي / شافعي / حنبلي'),
+                            ),
+                            ButtonSegment(
+                              value: MadhabPreference.hanafi,
+                              label: Text('حنفي'),
+                            ),
+                          ],
+                          selected: {prefs.madhab},
+                          onSelectionChanged: (selection) async {
+                            final failure = await notifier.setMadhab(
+                              selection.first,
+                            );
+                            if (context.mounted) {
+                              _showFailureIfAny(context, failure);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'رواية التلاوة الصوتية الافتراضية',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<AudioRiwayahPreference>(
+                          segments: AudioRiwayahPreference.values
+                              .map(
+                                (r) => ButtonSegment<AudioRiwayahPreference>(
+                                  value: r,
+                                  label: Text(r.labelAr),
+                                ),
+                              )
+                              .toList(),
+                          selected: {prefs.audioRiwayah},
+                          onSelectionChanged: (selection) async {
+                            final failure = await notifier.setAudioRiwayah(
+                              selection.first,
+                            );
+                            if (context.mounted) {
+                              _showFailureIfAny(context, failure);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.calendar_today_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('تعديل التاريخ الهجري (أيام)'),
+                  subtitle: const Text(
+                    'لمطابقة الرؤية المحلية للهلال (-2 إلى +2)',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'إنقاص يوم',
+                        onPressed:
+                            prefs.hijriOffsetDays >
+                                AppConstants.minHijriOffsetDays
+                            ? () async {
+                                final failure = await notifier
+                                    .setHijriOffsetDays(
+                                      prefs.hijriOffsetDays - 1,
+                                    );
+                                if (context.mounted) {
+                                  _showFailureIfAny(context, failure);
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                      ),
+                      SizedBox(
+                        width: 28,
+                        child: Text(
+                          hijriText,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'زيادة يوم',
+                        onPressed:
+                            prefs.hijriOffsetDays <
+                                AppConstants.maxHijriOffsetDays
+                            ? () async {
+                                final failure = await notifier
+                                    .setHijriOffsetDays(
+                                      prefs.hijriOffsetDays + 1,
+                                    );
+                                if (context.mounted) {
+                                  _showFailureIfAny(context, failure);
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const WirdSectionHeader(title: 'حول التطبيق'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.info_outline_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('المصادر والتراخيص وحول وِرد'),
+                  subtitle: const Text('Tanzil CC BY 3.0، الخطوط، والـ APIs'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.about),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.restore_rounded,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: Text(
+                    'إعادة ضبط الإعدادات الافتراضية',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                  onTap: () => _confirmReset(context, ref),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScaleHeader extends StatelessWidget {
+  const _ScaleHeader({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+      ],
+    );
+  }
+}

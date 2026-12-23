@@ -1,0 +1,483 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_theme.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/providers/core_providers.dart';
+import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/islamic_pattern_painter.dart';
+import '../../../core/widgets/state_views.dart';
+import '../../prayer_times/domain/prayer_calculator.dart';
+import '../../prayer_times/presentation/prayer_providers.dart';
+
+/// Home dashboard displaying the Wird brand hero banner, active offline
+/// configuration summary, and quick navigation to each module.
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final prefs = ref.watch(userPreferencesProvider);
+    final connectivityAsync = ref.watch(isOnlineProvider);
+
+    final isOnline = connectivityAsync.asData?.value ?? false;
+    final prayerState = ref.watch(prayerTimesProvider);
+    final now = ref.watch(clockProvider).asData?.value ?? DateTime.now();
+    final nextInfo = prayerState.schedule.nextPrayer(now);
+    final nextTime = PrayerCalculator.formatTime24(
+      nextInfo.time,
+      useArabicDigits: prefs.useArabicDigits,
+    );
+    final countdown = PrayerCalculator.formatCountdown(
+      nextInfo.remaining,
+      useArabicDigits: prefs.useArabicDigits,
+    );
+    final fontPercent = ArabicNormalizer.formatNumber(
+      (prefs.quranFontScale * 100).round(),
+      useArabicDigits: prefs.useArabicDigits,
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          children: [
+            _HeroBanner(
+              quranFontScale: prefs.quranFontScale,
+              isOnline: isOnline,
+              ext: ext,
+            ),
+            const SizedBox(height: 18),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => context.go(AppRoutes.prayerTimes),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: ext.subtleBadgeSurface,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.access_time_filled_rounded,
+                          color: theme.colorScheme.primary,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              nextInfo.isTomorrow
+                                  ? 'الصلاة القادمة (غداً): ${nextInfo.type.labelAr}'
+                                  : 'الصلاة القادمة: ${nextInfo.type.labelAr}',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${prayerState.settings.location.cityNameAr} • الساعة $nextTime',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        countdown,
+                        textDirection: TextDirection.ltr,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            WirdSectionHeader(
+              title: 'إعداداتك الفعّالة الآن',
+              trailing: TextButton(
+                onPressed: () => context.go(AppRoutes.settings),
+                child: const Text('تعديل'),
+              ),
+            ),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _ConfigSummaryRow(
+                      icon: Icons.mosque_outlined,
+                      label: 'هيئة الحساب',
+                      value: prefs.calculationMethod.labelAr,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Divider(),
+                    ),
+                    _ConfigSummaryRow(
+                      icon: Icons.record_voice_over_outlined,
+                      label: 'رواية التلاوة الصوتية',
+                      value: prefs.audioRiwayah.labelAr,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Divider(),
+                    ),
+                    _ConfigSummaryRow(
+                      icon: Icons.palette_outlined,
+                      label: 'المظهر وحجم خط المصحف',
+                      value: '${prefs.themeMode.labelAr} • $fontPercent%',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const WirdSectionHeader(title: 'أقسام التطبيق'),
+            _ModuleLinkCard(
+              icon: Icons.menu_book_rounded,
+              title: 'القرآن الكريم',
+              subtitle: 'رسم عثماني (Tanzil)، بحث فوري، علامات مرجعية، وتفسير ميسّر Offline',
+              badgeLabel: 'المرحلة ٣',
+              onTap: () => context.go(AppRoutes.quran),
+            ),
+            const SizedBox(height: 12),
+            _ModuleLinkCard(
+              icon: Icons.access_time_filled_rounded,
+              title: 'مواقيت الصلاة والأذان',
+              subtitle: 'حساب فلكي Offline مع عداد تنازلي وإشعارات أذان دقيقة',
+              badgeLabel: 'جاهز',
+              isReady: true,
+              onTap: () => context.go(AppRoutes.prayerTimes),
+            ),
+            const SizedBox(height: 12),
+            _ModuleLinkCard(
+              icon: Icons.auto_awesome_rounded,
+              title: 'الأذكار والمسبحة والتقويم',
+              subtitle: 'حصن المسلم Offline، مسبحة إلكترونية، وتقويم هجري بتعديل الرؤية',
+              badgeLabel: 'المرحلة ٦',
+              onTap: () => context.go(AppRoutes.adhkar),
+            ),
+            const SizedBox(height: 12),
+            _ModuleLinkCard(
+              icon: Icons.tune_rounded,
+              title: 'الإعدادات والمصادر',
+              subtitle:
+                  'تحكّم فوري بالمظهر، حجم الخطوط، هيئة الحساب، والتراخيص',
+              badgeLabel: 'جاهز',
+              isReady: true,
+              onTap: () => context.go(AppRoutes.settings),
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: Text(
+                '${AppConstants.appName} — الإصدار '
+                '${ArabicNormalizer.toArabicDigits(AppConstants.appVersion)}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroBanner extends StatelessWidget {
+  const _HeroBanner({
+    required this.quranFontScale,
+    required this.isOnline,
+    required this.ext,
+  });
+
+  final double quranFontScale;
+  final bool isOnline;
+  final WirdThemeColors ext;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [ext.heroGradientStart, ext.heroGradientEnd],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: IslamicPatternPainter(
+                  color: Colors.white.withValues(alpha: 0.065),
+                  cellSize: 64,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AppConstants.appName,
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                color: Colors.white,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              AppConstants.appTagline,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.86),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: ext.goldAccent.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isOnline
+                                  ? Icons.cloud_done_outlined
+                                  : Icons.offline_pin_outlined,
+                              size: 14,
+                              color: ext.goldAccent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isOnline ? 'متصل' : 'وضع محلي',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: ext.goldAccent.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AppConstants.quranFontFamily,
+                            fontSize: 20 * quranFontScale.clamp(0.9, 1.35),
+                            height: 2.0,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'سورة الرعد • الآية ٢٨',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: ext.goldAccent,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfigSummaryRow extends StatelessWidget {
+  const _ConfigSummaryRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: ext.subtleBadgeSurface,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: theme.colorScheme.primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 2),
+              Text(value, style: theme.textTheme.titleSmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModuleLinkCard extends StatelessWidget {
+  const _ModuleLinkCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.badgeLabel,
+    required this.onTap,
+    this.isReady = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String badgeLabel;
+  final VoidCallback onTap;
+  final bool isReady;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: isReady ? ext.subtleBadgeSurface : ext.goldContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  icon,
+                  color: isReady ? theme.colorScheme.primary : ext.goldAccent,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isReady
+                                ? ext.subtleBadgeSurface
+                                : ext.goldContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            badgeLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: isReady
+                                  ? theme.colorScheme.primary
+                                  : ext.goldAccent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(subtitle, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

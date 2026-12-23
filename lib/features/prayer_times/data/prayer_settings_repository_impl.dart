@@ -1,0 +1,126 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/errors/failures.dart';
+import '../../../core/errors/result.dart';
+import '../domain/prayer_entities.dart';
+import '../domain/prayer_repositories.dart';
+
+/// [SharedPreferences]-backed persistence for prayer location, manual offsets,
+/// and notification preferences with safe fallback on malformed JSON.
+final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
+  const SharedPrayerSettingsRepository(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  static const _kLocation = 'prayer_location_json';
+  static const _kOffsets = 'prayer_manual_offsets_json';
+  static const _kNotificationsEnabled = 'prayer_notifications_enabled';
+  static const _kPrayerModes = 'prayer_notification_modes_json';
+  static const _kReminderMinutes = 'prayer_pre_adhan_reminder_minutes';
+  static const _kRamadanPlus30 = 'prayer_umm_al_qura_ramadan_plus_30';
+
+  @override
+  PrayerSettings load() {
+    final location = _readLocation();
+    final offsets = _readOffsets();
+    final modes = _readModes();
+    final reminder = _prefs.getInt(_kReminderMinutes) ?? 0;
+
+    return PrayerSettings(
+      location: location,
+      offsets: offsets,
+      notificationsEnabled: _prefs.getBool(_kNotificationsEnabled) ?? true,
+      prayerModes: modes,
+      preAdhanReminderMinutes:
+          PrayerSettings.supportedReminderMinutes.contains(reminder)
+          ? reminder
+          : 0,
+      ramadanUmmAlQuraPlus30: _prefs.getBool(_kRamadanPlus30) ?? false,
+    );
+  }
+
+  PrayerLocation _readLocation() {
+    final raw = _prefs.getString(_kLocation);
+    if (raw == null || raw.isEmpty) {
+      return PrayerLocation.defaultAlgiers;
+    }
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return PrayerLocation.fromJson(decoded);
+    } on Object {
+      return PrayerLocation.defaultAlgiers;
+    }
+  }
+
+  PrayerManualOffsets _readOffsets() {
+    final raw = _prefs.getString(_kOffsets);
+    if (raw == null || raw.isEmpty) {
+      return PrayerManualOffsets.zero;
+    }
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return PrayerManualOffsets.fromJson(decoded);
+    } on Object {
+      return PrayerManualOffsets.zero;
+    }
+  }
+
+  Map<PrayerType, PrayerNotificationMode> _readModes() {
+    final raw = _prefs.getString(_kPrayerModes);
+    if (raw == null || raw.isEmpty) {
+      return PrayerSettings.defaultPrayerModes;
+    }
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final modes = Map<PrayerType, PrayerNotificationMode>.from(
+        PrayerSettings.defaultPrayerModes,
+      );
+      for (final entry in decoded.entries) {
+        final prayer = PrayerType.fromName(entry.key);
+        if (prayer != null) {
+          modes[prayer] = PrayerNotificationMode.fromName(
+            entry.value as String?,
+          );
+        }
+      }
+      return Map<PrayerType, PrayerNotificationMode>.unmodifiable(modes);
+    } on Object {
+      return PrayerSettings.defaultPrayerModes;
+    }
+  }
+
+  @override
+  Future<Result<PrayerSettings>> save(PrayerSettings settings) async {
+    try {
+      await _prefs.setString(
+        _kLocation,
+        jsonEncode(settings.location.toJson()),
+      );
+      await _prefs.setString(_kOffsets, jsonEncode(settings.offsets.toJson()));
+      await _prefs.setBool(
+        _kNotificationsEnabled,
+        settings.notificationsEnabled,
+      );
+      final encodedModes = <String, String>{
+        for (final prayer in PrayerType.values)
+          prayer.name: settings.modeFor(prayer).name,
+      };
+      await _prefs.setString(_kPrayerModes, jsonEncode(encodedModes));
+      await _prefs.setInt(_kReminderMinutes, settings.preAdhanReminderMinutes);
+      await _prefs.setBool(_kRamadanPlus30, settings.ramadanUmmAlQuraPlus30);
+      return Success<PrayerSettings>(settings);
+    } on Object catch (error) {
+      return Err<PrayerSettings>(
+        StorageFailure(
+          message: 'تعذّر حفظ إعدادات الصلاة محلياً. يرجى المحاولة مرة أخرى.',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<Result<PrayerSettings>> reset() => save(const PrayerSettings());
+}

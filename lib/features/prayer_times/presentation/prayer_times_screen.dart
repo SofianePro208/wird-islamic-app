@@ -1,0 +1,782 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_theme.dart';
+import '../../../core/errors/failures.dart';
+import '../../../core/providers/core_providers.dart';
+import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/islamic_pattern_painter.dart';
+import '../../../core/widgets/state_views.dart';
+import '../domain/prayer_calculator.dart';
+import '../domain/prayer_entities.dart';
+import 'city_picker_sheet.dart';
+import 'prayer_providers.dart';
+
+/// Complete offline Prayer Times screen with live next-prayer countdown,
+/// GPS detection + manual city fallback, midnight rollover, and quick Adhan toggles.
+class PrayerTimesScreen extends ConsumerStatefulWidget {
+  const PrayerTimesScreen({super.key});
+
+  @override
+  ConsumerState<PrayerTimesScreen> createState() => _PrayerTimesScreenState();
+}
+
+class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final controller = ref.read(prayerTimesProvider.notifier);
+      controller.refreshForDate(DateTime.now());
+      unawaited(controller.refreshPermissionStatus());
+    }
+  }
+
+  Future<void> _selectManualCity() async {
+    final city = await showCityPickerSheet(context);
+    if (city == null || !mounted) {
+      return;
+    }
+    final failure = await ref
+        .read(prayerTimesProvider.notifier)
+        .selectManualCity(city);
+    if (!mounted) {
+      return;
+    }
+    if (failure != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failure.message)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم ضبط الموقع على: ${city.nameAr}')),
+      );
+    }
+  }
+
+  Future<void> _detectGps() async {
+    final failure = await ref
+        .read(prayerTimesProvider.notifier)
+        .detectGpsLocation();
+    if (!mounted) {
+      return;
+    }
+    if (failure == null) {
+      final city = ref.read(prayerTimesProvider).settings.location.cityNameAr;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم تحديث الموقع تلقائياً: $city')),
+      );
+    }
+  }
+
+  Future<void> _cyclePrayerMode(PrayerType prayer) async {
+    final state = ref.read(prayerTimesProvider);
+    final current = state.settings.modeFor(prayer);
+    final next = switch (current) {
+      PrayerNotificationMode.adhan => PrayerNotificationMode.silent,
+      PrayerNotificationMode.silent => PrayerNotificationMode.off,
+      PrayerNotificationMode.off => PrayerNotificationMode.adhan,
+    };
+    final failure = await ref
+        .read(prayerTimesProvider.notifier)
+        .setPrayerNotificationMode(prayer, next);
+    if (!mounted) {
+      return;
+    }
+    if (failure != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failure.message)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تنبيه ${prayer.labelAr}: ${next.labelAr}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final state = ref.watch(prayerTimesProvider);
+    final prefs = ref.watch(userPreferencesProvider);
+    final now = ref.watch(clockProvider).asData?.value ?? DateTime.now();
+
+    ref.listen<AsyncValue<DateTime>>(clockProvider, (previous, next) {
+      final tick = next.asData?.value;
+      if (tick != null) {
+        ref.read(prayerTimesProvider.notifier).refreshForDate(tick);
+      }
+    });
+
+    final schedule = state.schedule;
+    final nextInfo = schedule.nextPrayer(now);
+    final useArabicDigits = prefs.useArabicDigits;
+    final rawDateLabel = DateFormat(
+      'EEEE d MMMM yyyy',
+      'ar',
+    ).format(schedule.date);
+    final dateLabel = useArabicDigits
+        ? ArabicNormalizer.toArabicDigits(rawDateLabel)
+        : rawDateLabel;
+
+    final scheduledText = ArabicNormalizer.formatNumber(
+      state.scheduledCount,
+      useArabicDigits: useArabicDigits,
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('مواقيت الصلاة'),
+        actions: [
+          IconButton(
+            tooltip: 'الإمساكية الشهرية',
+            onPressed: () => context.push(AppRoutes.prayerMonthly),
+            icon: const Icon(Icons.calendar_view_month_rounded),
+          ),
+          IconButton(
+            tooltip: 'إعدادات المواقيت والأذان',
+            onPressed: () => context.push(AppRoutes.prayerSettings),
+            icon: const Icon(Icons.tune_rounded),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          _NextPrayerHeroCard(
+            location: state.settings.location,
+            dateLabel: dateLabel,
+            nextInfo: nextInfo,
+            useArabicDigits: useArabicDigits,
+            isLocating: state.isLocating,
+            ext: ext,
+          ),
+          const SizedBox(height: 14),
+          _QuickActionBar(
+            isLocating: state.isLocating,
+            onDetectGps: _detectGps,
+            onPickCity: _selectManualCity,
+            onOpenMonthly: () => context.push(AppRoutes.prayerMonthly),
+            onOpenSettings: () => context.push(AppRoutes.prayerSettings),
+          ),
+          if (state.locationFailure != null) ...[
+            const SizedBox(height: 14),
+            _LocationRecoveryBanner(
+              failure: state.locationFailure!,
+              onPickCity: _selectManualCity,
+              onRetry: _detectGps,
+              onOpenSettings: () {
+                final notifier = ref.read(prayerTimesProvider.notifier);
+                if (state.locationFailure!.code ==
+                    'location_service_disabled') {
+                  unawaited(notifier.openDeviceLocationServices());
+                } else {
+                  unawaited(notifier.openAppLocationSettings());
+                }
+              },
+            ),
+          ] else if (state.settings.location.source ==
+              LocationSourceType.defaultFallback) ...[
+            const SizedBox(height: 12),
+            _DefaultCityHintBanner(
+              onDetectGps: _detectGps,
+              onPickCity: _selectManualCity,
+            ),
+          ],
+          if (state.notificationStatus != null &&
+              state.settings.notificationsEnabled &&
+              !state.notificationStatus!.notificationsGranted) ...[
+            const SizedBox(height: 12),
+            _NotificationPermissionBanner(
+              onEnable: () async {
+                final failure = await ref
+                    .read(prayerTimesProvider.notifier)
+                    .requestNotificationPermissions();
+                if (!context.mounted) {
+                  return;
+                }
+                if (failure != null) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(failure.message)));
+                }
+              },
+            ),
+          ],
+          const SizedBox(height: 20),
+          WirdSectionHeader(
+            title: 'جدول اليوم',
+            trailing: state.settings.offsets.hasAnyOffset
+                ? Text(
+                    'تعديل يدوي فعّال',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: ext.goldAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : null,
+          ),
+          Card(
+            child: Column(
+              children: [
+                for (var i = 0; i < PrayerType.values.length; i++) ...[
+                  _PrayerTimeRow(
+                    prayer: PrayerType.values[i],
+                    time: schedule.timeOf(PrayerType.values[i]),
+                    offsetMinutes: state.settings.offsets.forPrayer(
+                      PrayerType.values[i],
+                    ),
+                    mode: state.settings.modeFor(PrayerType.values[i]),
+                    notificationsMasterOn: state.settings.notificationsEnabled,
+                    isNext:
+                        !nextInfo.isTomorrow &&
+                        nextInfo.type == PrayerType.values[i],
+                    isPassed: schedule.hasPassed(PrayerType.values[i], now),
+                    useArabicDigits: useArabicDigits,
+                    onCycleMode: () => _cyclePrayerMode(PrayerType.values[i]),
+                  ),
+                  if (i < PrayerType.values.length - 1) const Divider(),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    prefs.calculationMethod.labelAr,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'المذهب: ${prefs.madhab.labelAr}'
+                    ' • التنبيهات المجدولة (7 أيام): '
+                    '${state.settings.notificationsEnabled ? scheduledText : 'متوقفة'}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NextPrayerHeroCard extends StatelessWidget {
+  const _NextPrayerHeroCard({
+    required this.location,
+    required this.dateLabel,
+    required this.nextInfo,
+    required this.useArabicDigits,
+    required this.isLocating,
+    required this.ext,
+  });
+
+  final PrayerLocation location;
+  final String dateLabel;
+  final NextPrayerInfo nextInfo;
+  final bool useArabicDigits;
+  final bool isLocating;
+  final WirdThemeColors ext;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final timeText = PrayerCalculator.formatTime24(
+      nextInfo.time,
+      useArabicDigits: useArabicDigits,
+    );
+    final countdownText = PrayerCalculator.formatCountdown(
+      nextInfo.remaining,
+      useArabicDigits: useArabicDigits,
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: [ext.heroGradientStart, ext.heroGradientEnd],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: IslamicPatternPainter(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  cellSize: 60,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.location_on_rounded,
+                        size: 16,
+                        color: ext.goldAccent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          location.countryAr.isNotEmpty
+                              ? '${location.cityNameAr}، ${location.countryAr}'
+                              : location.cityNameAr,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: Colors.white,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          isLocating
+                              ? 'جاري التحديد...'
+                              : location.source.labelAr,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    dateLabel,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: Column(
+                      children: [
+                        Text(
+                          nextInfo.isTomorrow
+                              ? 'الصلاة القادمة (غداً): ${nextInfo.type.labelAr}'
+                              : 'الصلاة القادمة: ${nextInfo.type.labelAr}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: ext.goldAccent,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          countdownText,
+                          textDirection: TextDirection.ltr,
+                          style: theme.textTheme.displaySmall?.copyWith(
+                            color: Colors.white,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'الساعة $timeText',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionBar extends StatelessWidget {
+  const _QuickActionBar({
+    required this.isLocating,
+    required this.onDetectGps,
+    required this.onPickCity,
+    required this.onOpenMonthly,
+    required this.onOpenSettings,
+  });
+
+  final bool isLocating;
+  final VoidCallback onDetectGps;
+  final VoidCallback onPickCity;
+  final VoidCallback onOpenMonthly;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ActionChip(
+          avatar: isLocating
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.my_location_rounded, size: 16),
+          label: const Text('GPS تلقائي'),
+          onPressed: isLocating ? null : onDetectGps,
+        ),
+        ActionChip(
+          avatar: const Icon(Icons.location_city_rounded, size: 16),
+          label: const Text('تغيير المدينة'),
+          onPressed: onPickCity,
+        ),
+        ActionChip(
+          avatar: const Icon(Icons.calendar_month_rounded, size: 16),
+          label: const Text('الجدول الشهري'),
+          onPressed: onOpenMonthly,
+        ),
+        ActionChip(
+          avatar: const Icon(Icons.tune_rounded, size: 16),
+          label: const Text('التعديل والأذان'),
+          onPressed: onOpenSettings,
+        ),
+      ],
+    );
+  }
+}
+
+class _LocationRecoveryBanner extends StatelessWidget {
+  const _LocationRecoveryBanner({
+    required this.failure,
+    required this.onPickCity,
+    required this.onRetry,
+    required this.onOpenSettings,
+  });
+
+  final Failure failure;
+  final VoidCallback onPickCity;
+  final VoidCallback onRetry;
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final showSettingsButton =
+        failure.code == 'location_permission_denied_forever' ||
+        failure.code == 'location_service_disabled';
+
+    return Card(
+      color: theme.colorScheme.error.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: theme.colorScheme.error.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.location_off_rounded,
+                  color: theme.colorScheme.error,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    failure.message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: onPickCity,
+                  icon: const Icon(Icons.search_rounded, size: 16),
+                  label: const Text('اختر مدينتك يدوياً'),
+                ),
+                if (showSettingsButton)
+                  OutlinedButton.icon(
+                    onPressed: onOpenSettings,
+                    icon: const Icon(Icons.settings_outlined, size: 16),
+                    label: const Text('فتح الإعدادات'),
+                  ),
+                TextButton(
+                  onPressed: onRetry,
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DefaultCityHintBanner extends StatelessWidget {
+  const _DefaultCityHintBanner({
+    required this.onDetectGps,
+    required this.onPickCity,
+  });
+
+  final VoidCallback onDetectGps;
+  final VoidCallback onPickCity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    return Card(
+      color: ext.goldContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'تُعرض حالياً مواقيت الجزائر العاصمة كمدينة افتراضية. '
+              'لأعلى دقة، فعّل GPS أو اختر ولايتك/مدينتك يدوياً.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.tonal(
+                  onPressed: onDetectGps,
+                  child: const Text('تحديد عبر GPS'),
+                ),
+                OutlinedButton(
+                  onPressed: onPickCity,
+                  child: const Text('اختيار يدوي'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationPermissionBanner extends StatelessWidget {
+  const _NotificationPermissionBanner({required this.onEnable});
+
+  final VoidCallback onEnable;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          Icons.notifications_off_outlined,
+          color: theme.colorScheme.error,
+        ),
+        title: const Text('تنبيهات الأذان غير مفعّلة'),
+        subtitle: const Text(
+          'امنح صلاحية الإشعارات والمنبه الدقيق لتعمل حتى والتطبيق مغلق.',
+        ),
+        trailing: TextButton(onPressed: onEnable, child: const Text('تفعيل')),
+      ),
+    );
+  }
+}
+
+class _PrayerTimeRow extends StatelessWidget {
+  const _PrayerTimeRow({
+    required this.prayer,
+    required this.time,
+    required this.offsetMinutes,
+    required this.mode,
+    required this.notificationsMasterOn,
+    required this.isNext,
+    required this.isPassed,
+    required this.useArabicDigits,
+    required this.onCycleMode,
+  });
+
+  final PrayerType prayer;
+  final DateTime time;
+  final int offsetMinutes;
+  final PrayerNotificationMode mode;
+  final bool notificationsMasterOn;
+  final bool isNext;
+  final bool isPassed;
+  final bool useArabicDigits;
+  final VoidCallback onCycleMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final formattedTime = PrayerCalculator.formatTime24(
+      time,
+      useArabicDigits: useArabicDigits,
+    );
+    final iconData =
+        !notificationsMasterOn || mode == PrayerNotificationMode.off
+        ? Icons.notifications_off_outlined
+        : mode == PrayerNotificationMode.silent
+        ? Icons.notifications_outlined
+        : Icons.notifications_active_rounded;
+
+    final rowBg = isNext
+        ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
+        : Colors.transparent;
+
+    final textColor = isNext
+        ? theme.colorScheme.primary
+        : isPassed
+        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7)
+        : theme.colorScheme.onSurface;
+
+    return Material(
+      color: rowBg,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(
+              _prayerIcon(prayer),
+              size: 20,
+              color: isNext
+                  ? theme.colorScheme.primary
+                  : isPassed
+                  ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6)
+                  : ext.goldAccent,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  Text(
+                    prayer.labelAr,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: textColor,
+                      fontWeight: isNext ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                  if (isNext)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'القادمة',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (offsetMinutes != 0)
+                    Text(
+                      '(${offsetMinutes > 0 ? '+' : ''}${ArabicNormalizer.formatNumber(offsetMinutes, useArabicDigits: useArabicDigits)} د)',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: ext.goldAccent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              formattedTime,
+              textDirection: TextDirection.ltr,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: textColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                fontWeight: isNext ? FontWeight.w700 : FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'تغيير تنبيه ${prayer.labelAr} (${mode.labelAr})',
+              onPressed: onCycleMode,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                iconData,
+                size: 20,
+                color:
+                    !notificationsMasterOn || mode == PrayerNotificationMode.off
+                    ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
+                    : theme.colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _prayerIcon(PrayerType type) => switch (type) {
+    PrayerType.fajr => Icons.wb_twilight_rounded,
+    PrayerType.sunrise => Icons.wb_sunny_outlined,
+    PrayerType.dhuhr => Icons.wb_sunny_rounded,
+    PrayerType.asr => Icons.light_mode_outlined,
+    PrayerType.maghrib => Icons.nights_stay_outlined,
+    PrayerType.isha => Icons.dark_mode_rounded,
+  };
+}

@@ -1,0 +1,111 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../features/adhkar/presentation/adhkar_overview_screen.dart';
+import '../../features/home/presentation/home_screen.dart';
+import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
+import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
+import '../../features/prayer_times/presentation/prayer_times_screen.dart';
+import '../../features/quran/presentation/quran_overview_screen.dart';
+import '../../features/settings/presentation/about_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import 'app_shell.dart';
+
+/// Stable route paths for deep linking and modular navigation.
+abstract final class AppRoutes {
+  static const String home = '/';
+  static const String quran = '/quran';
+  static const String prayerTimes = '/prayer-times';
+  static const String prayerSettings = '/prayer-times/settings';
+  static const String prayerMonthly = '/prayer-times/monthly';
+  static const String adhkar = '/adhkar';
+  static const String settings = '/settings';
+  static const String about = '/settings/about';
+}
+
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'root',
+);
+
+GoRouter createAppRouter() {
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: AppRoutes.home,
+    routes: <RouteBase>[
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShell(navigationShell: navigationShell);
+        },
+        branches: <StatefulShellBranch>[
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.home,
+                name: 'home',
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.quran,
+                name: 'quran',
+                builder: (context, state) => const QuranOverviewScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.prayerTimes,
+                name: 'prayerTimes',
+                builder: (context, state) => const PrayerTimesScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'settings',
+                    name: 'prayerSettings',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const PrayerSettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'monthly',
+                    name: 'prayerMonthly',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const MonthlyPrayerScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.adhkar,
+                name: 'adhkar',
+                builder: (context, state) => const AdhkarOverviewScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.settings,
+                name: 'settings',
+                builder: (context, state) => const SettingsScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'about',
+                    name: 'about',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const AboutScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+}
