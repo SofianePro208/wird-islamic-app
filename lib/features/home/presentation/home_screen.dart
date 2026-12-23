@@ -161,7 +161,7 @@ class HomeScreen extends ConsumerWidget {
               icon: Icons.menu_book_rounded,
               title: 'القرآن الكريم',
               subtitle:
-                  'تابع قراءتك من صفحة ${ArabicNormalizer.formatNumber(prefs.lastQuranPage, useArabicDigits: prefs.useArabicDigits)} • رسم عثماني وبحث فوري Offline',
+                  'تابع قراءتك من صفحة ${ArabicNormalizer.formatNumber(prefs.lastQuranPage, useArabicDigits: prefs.useArabicDigits)} • رسم عثماني وبحث فوري دون إنترنت',
               badgeLabel: 'جاهز',
               isReady: true,
               onTap: () => context.go(AppRoutes.quran),
@@ -170,7 +170,8 @@ class HomeScreen extends ConsumerWidget {
             _ModuleLinkCard(
               icon: Icons.access_time_filled_rounded,
               title: 'مواقيت الصلاة والأذان',
-              subtitle: 'حساب فلكي Offline مع عداد تنازلي وإشعارات أذان دقيقة',
+              subtitle:
+                  'حساب فلكي دون إنترنت مع عداد تنازلي وإشعارات أذان دقيقة',
               badgeLabel: 'جاهز',
               isReady: true,
               onTap: () => context.go(AppRoutes.prayerTimes),
@@ -188,7 +189,7 @@ class HomeScreen extends ConsumerWidget {
             _ModuleLinkCard(
               icon: Icons.auto_awesome_rounded,
               title: 'الأذكار والمسبحة والتقويم',
-              subtitle: 'حصن المسلم Offline، مسبحة إلكترونية محفوظة، وتقويم هجري بتعديل الرؤية',
+              subtitle: 'حصن المسلم دون إنترنت، مسبحة إلكترونية محفوظة، وتقويم هجري بتعديل الرؤية',
               badgeLabel: 'جاهز',
               isReady: true,
               onTap: () => context.go(AppRoutes.adhkar),

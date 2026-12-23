@@ -223,7 +223,7 @@ class _AdhkarCategoriesTabState extends ConsumerState<_AdhkarCategoriesTab> {
                 ),
               ),
               const SizedBox(height: 16),
-              const WirdSectionHeader(title: 'أقسام حصن المسلم (Offline)'),
+              const WirdSectionHeader(title: 'أقسام حصن المسلم (دون إنترنت)'),
               for (final cat in summary.categories) ...[
                 Card(
                   clipBehavior: Clip.antiAlias,

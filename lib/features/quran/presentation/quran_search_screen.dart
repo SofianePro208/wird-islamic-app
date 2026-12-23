@@ -127,7 +127,7 @@ class _QuranSearchScreenState extends ConsumerState<QuranSearchScreen> {
                     padding: const EdgeInsets.all(16),
                     children: [
                       Text(
-                        'بحث فوري Offline دون الحاجة لتشكيل أو مطابقة الرسم العثماني',
+                        'بحث فوري دون إنترنت دون الحاجة لتشكيل أو مطابقة الرسم العثماني',
                         style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 16),

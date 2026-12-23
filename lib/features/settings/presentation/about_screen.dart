@@ -90,9 +90,8 @@ class AboutScreen extends StatelessWidget {
                 Divider(),
                 _AttributionTile(
                   title: 'التفاسير العربية',
-                  subtitle:
-                      'مشروع spa5k/tafsir_api و api.quran-tafseer.com (بديل).',
-                  url: AppConstants.tafsirApiFallbackUrl,
+                  subtitle: 'التفسير الميسّر (مجمع الملك فهد — مدمج دون إنترنت) و spa5k/tafsir_api.',
+                  url: 'https://alquran.cloud',
                 ),
                 Divider(),
                 _AttributionTile(
@@ -100,6 +99,19 @@ class AboutScreen extends StatelessWidget {
                   subtitle:
                       'MP3Quran API v4 (السور الكاملة) و EveryAyah (آية بآية).',
                   url: AppConstants.everyAyahBaseUrl,
+                ),
+                Divider(),
+                _AttributionTile(
+                  title: 'الأذكار والأدعية (حصن المسلم)',
+                  subtitle: 'كتاب حصن المسلم للشيخ سعيد بن علي بن وهف القحطاني عبر osamayy/azkar-db و rn0x/hisn_almuslim_json، والأدعية القرآنية من نص Tanzil.',
+                  url: 'https://github.com/rn0x/hisn_almuslim_json',
+                ),
+                Divider(),
+                _AttributionTile(
+                  title: 'القبلة والتقويم الهجري',
+                  subtitle: 'تصحيح الانحراف المغناطيسي عبر نموذج NOAA WMM2025 (true_compass) وتحويل تقويم أم القرى (hijri_core).',
+                  url:
+                      'https://www.ncei.noaa.gov/products/world-magnetic-model',
                 ),
               ],
             ),

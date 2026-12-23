@@ -345,7 +345,7 @@ class QuranPlayerScreen extends ConsumerWidget {
                                   SnackBar(
                                     content: Text(
                                       failure?.message ??
-                                          'تم تحميل سورة $surahName بنجاح للاستماع Offline.',
+                                          'تم تحميل سورة $surahName بنجاح للاستماع دون إنترنت.',
                                     ),
                                   ),
                                 );

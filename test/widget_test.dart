@@ -506,7 +506,7 @@ void main() {
       await tester.tap(find.byTooltip('التفاسير والتنزيلات'));
       await tester.pumpAndSettle();
       expect(find.text('التفسير الميسّر'), findsOneWidget);
-      expect(find.text('مدمج Offline'), findsOneWidget);
+      expect(find.text('مدمج دون إنترنت'), findsOneWidget);
       expect(find.text('تفسير السعدي'), findsOneWidget);
       expect(find.text('تفسير ابن كثير'), findsOneWidget);
     },

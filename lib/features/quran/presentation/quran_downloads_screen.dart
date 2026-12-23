@@ -135,7 +135,7 @@ class _TafsirDownloadsTab extends ConsumerWidget {
                         ),
                         child: Text(
                           edition.isBundledOffline
-                              ? 'مدمج Offline'
+                              ? 'مدمج دون إنترنت'
                               : status.isComplete
                               ? 'محمّل'
                               : 'عند الطلب',
