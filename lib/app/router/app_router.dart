@@ -6,6 +6,7 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
+import '../../features/qibla/presentation/qibla_screen.dart';
 import '../../features/quran/presentation/mushaf_reader_screen.dart';
 import '../../features/quran/presentation/quran_downloads_screen.dart';
 import '../../features/quran/presentation/quran_hub_screen.dart';
@@ -26,6 +27,7 @@ abstract final class AppRoutes {
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
+  static const String qibla = '/qibla';
   static const String adhkar = '/adhkar';
   static const String settings = '/settings';
   static const String about = '/settings/about';
@@ -156,6 +158,12 @@ GoRouter createAppRouter() {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.qibla,
+        name: 'qibla',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const QiblaScreen(),
       ),
     ],
   );

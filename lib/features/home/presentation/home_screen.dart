@@ -169,6 +169,15 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             _ModuleLinkCard(
+              icon: Icons.explore_rounded,
+              title: 'اتجاه القبلة',
+              subtitle: 'بوصلة دقيقة بتصحيح الانحراف المغناطيسي WMM2025 وتنبيه المعايرة',
+              badgeLabel: 'جاهز',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.qibla),
+            ),
+            const SizedBox(height: 12),
+            _ModuleLinkCard(
               icon: Icons.auto_awesome_rounded,
               title: 'الأذكار والمسبحة والتقويم',
               subtitle: 'حصن المسلم Offline، مسبحة إلكترونية، وتقويم هجري بتعديل الرؤية',

@@ -148,6 +148,11 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
         title: const Text('مواقيت الصلاة'),
         actions: [
           IconButton(
+            tooltip: 'اتجاه القبلة',
+            onPressed: () => context.push(AppRoutes.qibla),
+            icon: const Icon(Icons.explore_outlined),
+          ),
+          IconButton(
             tooltip: 'الإمساكية الشهرية',
             onPressed: () => context.push(AppRoutes.prayerMonthly),
             icon: const Icon(Icons.calendar_view_month_rounded),
