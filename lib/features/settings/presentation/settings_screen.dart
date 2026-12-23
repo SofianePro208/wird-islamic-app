@@ -10,6 +10,8 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../hijri_calendar/domain/hijri_calendar_service.dart';
+import '../../hijri_calendar/presentation/hijri_providers.dart';
 
 /// Complete Phase 1 settings screen persisting all preferences locally via
 /// [UserPreferencesNotifier] with explicit error reporting.
@@ -407,9 +409,11 @@ class SettingsScreen extends ConsumerWidget {
                     color: theme.colorScheme.primary,
                   ),
                   title: const Text('تعديل التاريخ الهجري (أيام)'),
-                  subtitle: const Text(
-                    'لمطابقة الرؤية المحلية للهلال (-2 إلى +2)',
+                  subtitle: Text(
+                    'لمطابقة الرؤية المحلية (-2 إلى +2)\n'
+                    'اليوم: ${HijriCalendarService.formatHijriDate(ref.watch(todayHijriProvider), useArabicDigits: prefs.useArabicDigits)}',
                   ),
+                  isThreeLine: true,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

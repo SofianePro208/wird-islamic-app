@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:wird/app/app.dart';
 import 'package:wird/core/constants/app_constants.dart';
-import 'package:wird/core/database/app_database.dart';
+import 'package:wird/core/database/app_database.dart' hide AdhkarCategory;
 import 'package:wird/core/errors/failures.dart';
 import 'package:wird/core/errors/result.dart';
 import 'package:wird/core/providers/core_providers.dart';
+import 'package:wird/features/adhkar/domain/adhkar_entities.dart';
+import 'package:wird/features/adhkar/presentation/adhkar_providers.dart';
 import 'package:wird/features/prayer_times/domain/prayer_entities.dart';
 import 'package:wird/features/prayer_times/domain/prayer_repositories.dart';
 import 'package:wird/features/prayer_times/presentation/prayer_providers.dart';
@@ -21,6 +23,8 @@ import 'package:wird/features/quran/domain/quran_repository.dart';
 import 'package:wird/features/quran/domain/tafsir_entities.dart';
 import 'package:wird/features/quran/presentation/quran_providers.dart';
 import 'package:wird/features/quran/presentation/tafsir_audio_providers.dart';
+import 'package:wird/features/tasbih/domain/tasbih_entities.dart';
+import 'package:wird/features/tasbih/presentation/tasbih_providers.dart';
 
 class _MockQuranAudioHandler extends Mock implements QuranAudioHandler {}
 
@@ -261,6 +265,44 @@ Future<void> _pumpWirdApp(
           ],
         ),
         downloadedSurahsProvider.overrideWith((ref) async => const []),
+        adhkarDailySummaryProvider.overrideWith(
+          (ref) => Stream<AdhkarDailySummary>.value(
+            const AdhkarDailySummary(
+              categories: [
+                AdhkarCategory(
+                  id: 1,
+                  titleAr: 'أذكار الصباح',
+                  iconKey: 'wb_sunny',
+                  sortOrder: 1,
+                  totalItems: 31,
+                ),
+                AdhkarCategory(
+                  id: 2,
+                  titleAr: 'أذكار المساء',
+                  iconKey: 'nights_stay',
+                  sortOrder: 2,
+                  totalItems: 30,
+                ),
+              ],
+              favoritesCount: 0,
+            ),
+          ),
+        ),
+        tasbihCountersProvider.overrideWith(
+          (ref) => Stream<List<TasbihCounterModel>>.value(const [
+            TasbihCounterModel(
+              id: 1,
+              titleAr: 'سُبْحَانَ اللَّهِ',
+              target: 33,
+              currentCount: 0,
+              laps: 0,
+              todayCount: 0,
+              totalCount: 0,
+              isPreset: true,
+              sortOrder: 1,
+            ),
+          ]),
+        ),
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
         clockProvider.overrideWith(
           (ref) => Stream<DateTime>.value(DateTime.utc(2026, 12, 23, 10)),
@@ -372,7 +414,8 @@ void main() {
 
     await tester.tap(find.text('الأذكار'));
     await tester.pumpAndSettle();
-    expect(find.text('تعديل رؤية الهلال اليدوي'), findsOneWidget);
+    expect(find.text('المسبحة'), findsOneWidget);
+    expect(find.text('التقويم الهجري'), findsOneWidget);
 
     await tester.tap(find.text('الإعدادات'));
     await tester.pumpAndSettle();

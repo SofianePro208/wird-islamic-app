@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../features/adhkar/presentation/adhkar_overview_screen.dart';
+import '../../features/adhkar/presentation/adhkar_category_screen.dart';
+import '../../features/adhkar/presentation/adhkar_hub_screen.dart';
+import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
@@ -14,6 +16,7 @@ import '../../features/quran/presentation/quran_player_screen.dart';
 import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tasbih/presentation/tasbih_view.dart';
 import 'app_shell.dart';
 
 /// Stable route paths for deep linking and modular navigation.
@@ -29,6 +32,9 @@ abstract final class AppRoutes {
   static const String prayerMonthly = '/prayer-times/monthly';
   static const String qibla = '/qibla';
   static const String adhkar = '/adhkar';
+  static const String adhkarCategory = '/adhkar/category';
+  static const String tasbih = '/tasbih';
+  static const String hijriCalendar = '/hijri-calendar';
   static const String settings = '/settings';
   static const String about = '/settings/about';
 }
@@ -136,7 +142,24 @@ GoRouter createAppRouter() {
               GoRoute(
                 path: AppRoutes.adhkar,
                 name: 'adhkar',
-                builder: (context, state) => const AdhkarOverviewScreen(),
+                builder: (context, state) => const AdhkarHubScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'category/:id',
+                    name: 'adhkarCategory',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) {
+                      final id =
+                          int.tryParse(state.pathParameters['id'] ?? '') ?? 1;
+                      final title =
+                          state.uri.queryParameters['title'] ?? 'الأذكار';
+                      return AdhkarCategoryScreen(
+                        categoryId: id,
+                        titleAr: title,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -164,6 +187,18 @@ GoRouter createAppRouter() {
         name: 'qibla',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const QiblaScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.tasbih,
+        name: 'tasbih',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const TasbihScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.hijriCalendar,
+        name: 'hijriCalendar',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const HijriCalendarScreen(),
       ),
     ],
   );

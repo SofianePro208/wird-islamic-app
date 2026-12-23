@@ -9,6 +9,8 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../hijri_calendar/domain/hijri_calendar_service.dart';
+import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 
@@ -27,6 +29,11 @@ class HomeScreen extends ConsumerWidget {
     final isOnline = connectivityAsync.asData?.value ?? false;
     final prayerState = ref.watch(prayerTimesProvider);
     final now = ref.watch(clockProvider).asData?.value ?? DateTime.now();
+    final todayHijri = ref.watch(todayHijriProvider);
+    final hijriLabel = HijriCalendarService.formatHijriDate(
+      todayHijri,
+      useArabicDigits: prefs.useArabicDigits,
+    );
     final nextInfo = prayerState.schedule.nextPrayer(now);
     final nextTime = PrayerCalculator.formatTime24(
       nextInfo.time,
@@ -49,6 +56,7 @@ class HomeScreen extends ConsumerWidget {
             _HeroBanner(
               quranFontScale: prefs.quranFontScale,
               isOnline: isOnline,
+              hijriLabel: hijriLabel,
               ext: ext,
             ),
             const SizedBox(height: 18),
@@ -180,8 +188,9 @@ class HomeScreen extends ConsumerWidget {
             _ModuleLinkCard(
               icon: Icons.auto_awesome_rounded,
               title: 'الأذكار والمسبحة والتقويم',
-              subtitle: 'حصن المسلم Offline، مسبحة إلكترونية، وتقويم هجري بتعديل الرؤية',
-              badgeLabel: 'المرحلة ٦',
+              subtitle: 'حصن المسلم Offline، مسبحة إلكترونية محفوظة، وتقويم هجري بتعديل الرؤية',
+              badgeLabel: 'جاهز',
+              isReady: true,
               onTap: () => context.go(AppRoutes.adhkar),
             ),
             const SizedBox(height: 12),
@@ -213,11 +222,13 @@ class _HeroBanner extends StatelessWidget {
   const _HeroBanner({
     required this.quranFontScale,
     required this.isOnline,
+    required this.hijriLabel,
     required this.ext,
   });
 
   final double quranFontScale;
   final bool isOnline;
+  final String hijriLabel;
   final WirdThemeColors ext;
 
   @override
@@ -259,6 +270,14 @@ class _HeroBanner extends StatelessWidget {
                               style: theme.textTheme.displaySmall?.copyWith(
                                 color: Colors.white,
                                 letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              hijriLabel,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: ext.goldAccent,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(height: 2),

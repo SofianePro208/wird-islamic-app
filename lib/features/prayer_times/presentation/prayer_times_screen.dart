@@ -12,6 +12,8 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../hijri_calendar/domain/hijri_calendar_service.dart';
+import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import 'city_picker_sheet.dart';
@@ -134,9 +136,12 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       'EEEE d MMMM yyyy',
       'ar',
     ).format(schedule.date);
-    final dateLabel = useArabicDigits
-        ? ArabicNormalizer.toArabicDigits(rawDateLabel)
-        : rawDateLabel;
+    final hijriLabel = HijriCalendarService.formatHijriDate(
+      ref.watch(todayHijriProvider),
+      useArabicDigits: useArabicDigits,
+    );
+    final dateLabel =
+        '$hijriLabel • ${useArabicDigits ? ArabicNormalizer.toArabicDigits(rawDateLabel) : rawDateLabel}';
 
     final scheduledText = ArabicNormalizer.formatNumber(
       state.scheduledCount,
