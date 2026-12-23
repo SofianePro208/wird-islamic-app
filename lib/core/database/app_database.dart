@@ -27,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: AppConstants.databaseName));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +44,9 @@ class AppDatabase extends _$AppDatabase {
         'CREATE INDEX IF NOT EXISTS idx_ayahs_juz ON ayahs(juz_number);',
       );
       await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_ayahs_hizb ON ayahs(hizb_quarter);',
+      );
+      await customStatement(
         'CREATE INDEX IF NOT EXISTS idx_tafsir_lookup '
         'ON tafsir_entries(edition_slug, surah_id, ayah_number);',
       );
@@ -51,6 +54,14 @@ class AppDatabase extends _$AppDatabase {
         'CREATE INDEX IF NOT EXISTS idx_adhkar_category '
         'ON adhkar_items(category_id, sort_order);',
       );
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(ayahs, ayahs.textSimpleClean);
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_ayahs_hizb ON ayahs(hizb_quarter);',
+        );
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON;');

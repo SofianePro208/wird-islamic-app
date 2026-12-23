@@ -152,8 +152,10 @@ class HomeScreen extends ConsumerWidget {
             _ModuleLinkCard(
               icon: Icons.menu_book_rounded,
               title: 'القرآن الكريم',
-              subtitle: 'رسم عثماني (Tanzil)، بحث فوري، علامات مرجعية، وتفسير ميسّر Offline',
-              badgeLabel: 'المرحلة ٣',
+              subtitle:
+                  'تابع قراءتك من صفحة ${ArabicNormalizer.formatNumber(prefs.lastQuranPage, useArabicDigits: prefs.useArabicDigits)} • رسم عثماني وبحث فوري Offline',
+              badgeLabel: 'جاهز',
+              isReady: true,
               onTap: () => context.go(AppRoutes.quran),
             ),
             const SizedBox(height: 12),

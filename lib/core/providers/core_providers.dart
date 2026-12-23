@@ -56,6 +56,9 @@ final class UserPreferencesNotifier extends Notifier<UserPreferences> {
   Future<Failure?> _commit(UserPreferences next) async {
     final repo = ref.read(preferencesRepositoryProvider);
     final result = await repo.save(next);
+    if (!ref.mounted) {
+      return result.failureOrNull;
+    }
     return result.when(
       success: (saved) {
         state = saved;
@@ -95,6 +98,20 @@ final class UserPreferencesNotifier extends Notifier<UserPreferences> {
 
   Future<Failure?> setUseArabicDigits({required bool enabled}) {
     return _commit(state.copyWith(useArabicDigits: enabled));
+  }
+
+  Future<Failure?> saveLastQuranPosition({
+    required int page,
+    required int surah,
+    required int ayah,
+  }) {
+    return _commit(
+      state.copyWith(
+        lastQuranPage: page,
+        lastQuranSurah: surah,
+        lastQuranAyah: ayah,
+      ),
+    );
   }
 
   Future<Failure?> resetAll() async {

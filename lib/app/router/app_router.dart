@@ -6,7 +6,9 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
-import '../../features/quran/presentation/quran_overview_screen.dart';
+import '../../features/quran/presentation/mushaf_reader_screen.dart';
+import '../../features/quran/presentation/quran_hub_screen.dart';
+import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import 'app_shell.dart';
@@ -15,6 +17,8 @@ import 'app_shell.dart';
 abstract final class AppRoutes {
   static const String home = '/';
   static const String quran = '/quran';
+  static const String quranRead = '/quran/read';
+  static const String quranSearch = '/quran/search';
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
@@ -51,7 +55,38 @@ GoRouter createAppRouter() {
               GoRoute(
                 path: AppRoutes.quran,
                 name: 'quran',
-                builder: (context, state) => const QuranOverviewScreen(),
+                builder: (context, state) => const QuranHubScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'read',
+                    name: 'quranRead',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) {
+                      final page =
+                          int.tryParse(
+                            state.uri.queryParameters['page'] ?? '',
+                          ) ??
+                          1;
+                      final surah = int.tryParse(
+                        state.uri.queryParameters['surah'] ?? '',
+                      );
+                      final ayah = int.tryParse(
+                        state.uri.queryParameters['ayah'] ?? '',
+                      );
+                      return MushafReaderScreen(
+                        initialPage: page,
+                        highlightSurahId: surah,
+                        highlightAyahNumber: ayah,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'search',
+                    name: 'quranSearch',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const QuranSearchScreen(),
+                  ),
+                ],
               ),
             ],
           ),

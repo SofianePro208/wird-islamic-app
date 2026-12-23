@@ -1,3 +1,4 @@
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,12 +6,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:wird/app/app.dart';
 import 'package:wird/core/constants/app_constants.dart';
+import 'package:wird/core/database/app_database.dart';
 import 'package:wird/core/errors/failures.dart';
 import 'package:wird/core/errors/result.dart';
 import 'package:wird/core/providers/core_providers.dart';
 import 'package:wird/features/prayer_times/domain/prayer_entities.dart';
 import 'package:wird/features/prayer_times/domain/prayer_repositories.dart';
 import 'package:wird/features/prayer_times/presentation/prayer_providers.dart';
+import 'package:wird/features/quran/domain/quran_entities.dart';
+import 'package:wird/features/quran/domain/quran_repository.dart';
+import 'package:wird/features/quran/presentation/quran_providers.dart';
 
 class _FakeNotificationService implements AdhanNotificationService {
   @override
@@ -65,6 +70,136 @@ class _DeniedLocationRepository implements LocationRepository {
   Future<bool> openLocationSettings() async => true;
 }
 
+/// Fast deterministic repository stub used strictly inside UI widget tests to
+/// verify navigation, Basmalah rendering rules, and narrow high-scale layout.
+class _FakeQuranRepository implements QuranRepository {
+  static const _fatiha = SurahInfo(
+    id: 1,
+    nameAr: 'الفاتحة',
+    nameTranslit: 'Al-Faatiha',
+    revelationType: 'meccan',
+    ayahCount: 7,
+    startPage: 1,
+  );
+  static const _tawbah = SurahInfo(
+    id: 9,
+    nameAr: 'التوبة',
+    nameTranslit: 'At-Tawba',
+    revelationType: 'medinan',
+    ayahCount: 129,
+    startPage: 187,
+  );
+
+  @override
+  Future<Result<void>> ensureSeeded() async => const Success<void>(null);
+
+  @override
+  Future<Result<QuranIntegrityStats>> getIntegrityStats() async =>
+      const Success<QuranIntegrityStats>(
+        QuranIntegrityStats(
+          surahCount: 114,
+          ayahCount: 6236,
+          pageCount: 604,
+          juzCount: 30,
+          hizbCount: 60,
+          sajdahCount: 15,
+        ),
+      );
+
+  @override
+  Future<Result<List<SurahInfo>>> getSurahs() async =>
+      const Success<List<SurahInfo>>([_fatiha, _tawbah]);
+
+  @override
+  Future<Result<MushafPageData>> getPage(int pageNumber) async {
+    if (pageNumber == 187) {
+      return const Success<MushafPageData>(
+        MushafPageData(
+          pageNumber: 187,
+          juzNumber: 10,
+          hizbNumber: 19,
+          surahHeaders: {9: _tawbah},
+          ayahs: [
+            AyahEntry(
+              id: 1236,
+              surahId: 9,
+              surahNameAr: 'التوبة',
+              ayahNumber: 1,
+              pageNumber: 187,
+              juzNumber: 10,
+              hizbQuarter: 75,
+              isSajdah: false,
+              textUthmani: 'بَرَآءَةٌ مِّنَ ٱللَّهِ وَرَسُولِهِۦٓ',
+              textSimpleClean: 'براءة من الله ورسوله',
+            ),
+          ],
+        ),
+      );
+    }
+    return const Success<MushafPageData>(
+      MushafPageData(
+        pageNumber: 1,
+        juzNumber: 1,
+        hizbNumber: 1,
+        surahHeaders: {1: _fatiha},
+        ayahs: [
+          AyahEntry(
+            id: 1,
+            surahId: 1,
+            surahNameAr: 'الفاتحة',
+            ayahNumber: 1,
+            pageNumber: 1,
+            juzNumber: 1,
+            hizbQuarter: 1,
+            isSajdah: false,
+            textUthmani: QuranConstants.basmalahUthmani,
+            textSimpleClean: 'بسم الله الرحمن الرحيم',
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<List<AyahEntry>>> getSurahAyahs(int surahId) async =>
+      const Success<List<AyahEntry>>([]);
+
+  @override
+  Future<Result<List<JuzSummary>>> getJuzList() async =>
+      const Success<List<JuzSummary>>([]);
+
+  @override
+  Future<Result<List<HizbSummary>>> getHizbList() async =>
+      const Success<List<HizbSummary>>([]);
+
+  @override
+  Future<Result<List<QuranSearchHit>>> searchAyahs(String query) async =>
+      const Success<List<QuranSearchHit>>([]);
+
+  @override
+  Stream<List<QuranBookmark>> watchBookmarks() =>
+      Stream<List<QuranBookmark>>.value(const []);
+
+  @override
+  Future<Result<void>> saveBookmark({
+    required int surahId,
+    required int ayahNumber,
+    required int pageNumber,
+    required int colorHex,
+    String note = '',
+  }) async => const Success<void>(null);
+
+  @override
+  Future<Result<void>> deleteBookmark(int bookmarkId) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<void>> deleteBookmarkByAyah({
+    required int surahId,
+    required int ayahNumber,
+  }) async => const Success<void>(null);
+}
+
 Future<void> _pumpWirdApp(
   WidgetTester tester, {
   Map<String, Object> initialPrefs = const <String, Object>{},
@@ -73,6 +208,8 @@ Future<void> _pumpWirdApp(
 }) async {
   SharedPreferences.setMockInitialValues(initialPrefs);
   final prefs = await SharedPreferences.getInstance();
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
 
   tester.view.physicalSize = surfaceSize;
   tester.view.devicePixelRatio = 1.0;
@@ -85,6 +222,8 @@ Future<void> _pumpWirdApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        appDatabaseProvider.overrideWithValue(db),
+        quranRepositoryProvider.overrideWithValue(_FakeQuranRepository()),
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
         clockProvider.overrideWith(
           (ref) => Stream<DateTime>.value(DateTime.utc(2026, 12, 23, 10)),
@@ -119,6 +258,33 @@ void main() {
     final homeText = tester.widget<Text>(find.text(AppConstants.appName));
     final context = tester.element(find.byWidget(homeText));
     expect(Directionality.of(context), TextDirection.rtl);
+  });
+
+  testWidgets('Quran tab opens Fatiha and Tawbah with correct Basmalah rules', (
+    tester,
+  ) async {
+    await _pumpWirdApp(tester);
+
+    await tester.tap(find.text('القرآن'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تابع قراءتك'), findsOneWidget);
+    expect(find.text('السور'), findsOneWidget);
+    expect(find.text('الأجزاء'), findsOneWidget);
+    expect(find.text('الأحزاب'), findsOneWidget);
+
+    await tester.tap(find.text('الفاتحة'));
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة 1 / 604'), findsOneWidget);
+    expect(find.text('سُورَةُ الفاتحة'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('التوبة'));
+    await tester.pumpAndSettle();
+    expect(find.text('صفحة 187 / 604'), findsOneWidget);
+    expect(find.textContaining(QuranConstants.basmalahUthmani), findsNothing);
   });
 
   testWidgets(
@@ -161,7 +327,7 @@ void main() {
 
     await tester.tap(find.text('القرآن'));
     await tester.pumpAndSettle();
-    expect(find.text('حجم الخط القرآني'), findsOneWidget);
+    expect(find.text('تابع قراءتك'), findsOneWidget);
 
     await tester.tap(find.text('الصلاة'));
     await tester.pumpAndSettle();

@@ -23,6 +23,7 @@ class Ayahs extends Table {
   IntColumn get hizbQuarter => integer()();
   BoolColumn get isSajdah => boolean().withDefault(const Constant(false))();
   TextColumn get textUthmani => text()();
+  TextColumn get textSimpleClean => text().withDefault(const Constant(''))();
   TextColumn get textNormalized => text()();
 
   @override

@@ -514,6 +514,18 @@ class $AyahsTable extends Ayahs with TableInfo<$AyahsTable, Ayah> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _textSimpleCleanMeta = const VerificationMeta(
+    'textSimpleClean',
+  );
+  @override
+  late final GeneratedColumn<String> textSimpleClean = GeneratedColumn<String>(
+    'text_simple_clean',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _textNormalizedMeta = const VerificationMeta(
     'textNormalized',
   );
@@ -535,6 +547,7 @@ class $AyahsTable extends Ayahs with TableInfo<$AyahsTable, Ayah> {
     hizbQuarter,
     isSajdah,
     textUthmani,
+    textSimpleClean,
     textNormalized,
   ];
   @override
@@ -612,6 +625,15 @@ class $AyahsTable extends Ayahs with TableInfo<$AyahsTable, Ayah> {
     } else if (isInserting) {
       context.missing(_textUthmaniMeta);
     }
+    if (data.containsKey('text_simple_clean')) {
+      context.handle(
+        _textSimpleCleanMeta,
+        textSimpleClean.isAcceptableOrUnknown(
+          data['text_simple_clean']!,
+          _textSimpleCleanMeta,
+        ),
+      );
+    }
     if (data.containsKey('text_normalized')) {
       context.handle(
         _textNormalizedMeta,
@@ -668,6 +690,10 @@ class $AyahsTable extends Ayahs with TableInfo<$AyahsTable, Ayah> {
         DriftSqlType.string,
         data['${effectivePrefix}text_uthmani'],
       )!,
+      textSimpleClean: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text_simple_clean'],
+      )!,
       textNormalized: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}text_normalized'],
@@ -690,6 +716,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
   final int hizbQuarter;
   final bool isSajdah;
   final String textUthmani;
+  final String textSimpleClean;
   final String textNormalized;
   const Ayah({
     required this.id,
@@ -700,6 +727,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
     required this.hizbQuarter,
     required this.isSajdah,
     required this.textUthmani,
+    required this.textSimpleClean,
     required this.textNormalized,
   });
   @override
@@ -713,6 +741,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
     map['hizb_quarter'] = Variable<int>(hizbQuarter);
     map['is_sajdah'] = Variable<bool>(isSajdah);
     map['text_uthmani'] = Variable<String>(textUthmani);
+    map['text_simple_clean'] = Variable<String>(textSimpleClean);
     map['text_normalized'] = Variable<String>(textNormalized);
     return map;
   }
@@ -727,6 +756,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
       hizbQuarter: Value(hizbQuarter),
       isSajdah: Value(isSajdah),
       textUthmani: Value(textUthmani),
+      textSimpleClean: Value(textSimpleClean),
       textNormalized: Value(textNormalized),
     );
   }
@@ -745,6 +775,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
       hizbQuarter: serializer.fromJson<int>(json['hizbQuarter']),
       isSajdah: serializer.fromJson<bool>(json['isSajdah']),
       textUthmani: serializer.fromJson<String>(json['textUthmani']),
+      textSimpleClean: serializer.fromJson<String>(json['textSimpleClean']),
       textNormalized: serializer.fromJson<String>(json['textNormalized']),
     );
   }
@@ -760,6 +791,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
       'hizbQuarter': serializer.toJson<int>(hizbQuarter),
       'isSajdah': serializer.toJson<bool>(isSajdah),
       'textUthmani': serializer.toJson<String>(textUthmani),
+      'textSimpleClean': serializer.toJson<String>(textSimpleClean),
       'textNormalized': serializer.toJson<String>(textNormalized),
     };
   }
@@ -773,6 +805,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
     int? hizbQuarter,
     bool? isSajdah,
     String? textUthmani,
+    String? textSimpleClean,
     String? textNormalized,
   }) => Ayah(
     id: id ?? this.id,
@@ -783,6 +816,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
     hizbQuarter: hizbQuarter ?? this.hizbQuarter,
     isSajdah: isSajdah ?? this.isSajdah,
     textUthmani: textUthmani ?? this.textUthmani,
+    textSimpleClean: textSimpleClean ?? this.textSimpleClean,
     textNormalized: textNormalized ?? this.textNormalized,
   );
   Ayah copyWithCompanion(AyahsCompanion data) {
@@ -803,6 +837,9 @@ class Ayah extends DataClass implements Insertable<Ayah> {
       textUthmani: data.textUthmani.present
           ? data.textUthmani.value
           : this.textUthmani,
+      textSimpleClean: data.textSimpleClean.present
+          ? data.textSimpleClean.value
+          : this.textSimpleClean,
       textNormalized: data.textNormalized.present
           ? data.textNormalized.value
           : this.textNormalized,
@@ -820,6 +857,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
           ..write('hizbQuarter: $hizbQuarter, ')
           ..write('isSajdah: $isSajdah, ')
           ..write('textUthmani: $textUthmani, ')
+          ..write('textSimpleClean: $textSimpleClean, ')
           ..write('textNormalized: $textNormalized')
           ..write(')'))
         .toString();
@@ -835,6 +873,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
     hizbQuarter,
     isSajdah,
     textUthmani,
+    textSimpleClean,
     textNormalized,
   );
   @override
@@ -849,6 +888,7 @@ class Ayah extends DataClass implements Insertable<Ayah> {
           other.hizbQuarter == this.hizbQuarter &&
           other.isSajdah == this.isSajdah &&
           other.textUthmani == this.textUthmani &&
+          other.textSimpleClean == this.textSimpleClean &&
           other.textNormalized == this.textNormalized);
 }
 
@@ -861,6 +901,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
   final Value<int> hizbQuarter;
   final Value<bool> isSajdah;
   final Value<String> textUthmani;
+  final Value<String> textSimpleClean;
   final Value<String> textNormalized;
   const AyahsCompanion({
     this.id = const Value.absent(),
@@ -871,6 +912,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
     this.hizbQuarter = const Value.absent(),
     this.isSajdah = const Value.absent(),
     this.textUthmani = const Value.absent(),
+    this.textSimpleClean = const Value.absent(),
     this.textNormalized = const Value.absent(),
   });
   AyahsCompanion.insert({
@@ -882,6 +924,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
     required int hizbQuarter,
     this.isSajdah = const Value.absent(),
     required String textUthmani,
+    this.textSimpleClean = const Value.absent(),
     required String textNormalized,
   }) : surahId = Value(surahId),
        ayahNumber = Value(ayahNumber),
@@ -899,6 +942,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
     Expression<int>? hizbQuarter,
     Expression<bool>? isSajdah,
     Expression<String>? textUthmani,
+    Expression<String>? textSimpleClean,
     Expression<String>? textNormalized,
   }) {
     return RawValuesInsertable({
@@ -910,6 +954,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
       if (hizbQuarter != null) 'hizb_quarter': hizbQuarter,
       if (isSajdah != null) 'is_sajdah': isSajdah,
       if (textUthmani != null) 'text_uthmani': textUthmani,
+      if (textSimpleClean != null) 'text_simple_clean': textSimpleClean,
       if (textNormalized != null) 'text_normalized': textNormalized,
     });
   }
@@ -923,6 +968,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
     Value<int>? hizbQuarter,
     Value<bool>? isSajdah,
     Value<String>? textUthmani,
+    Value<String>? textSimpleClean,
     Value<String>? textNormalized,
   }) {
     return AyahsCompanion(
@@ -934,6 +980,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
       hizbQuarter: hizbQuarter ?? this.hizbQuarter,
       isSajdah: isSajdah ?? this.isSajdah,
       textUthmani: textUthmani ?? this.textUthmani,
+      textSimpleClean: textSimpleClean ?? this.textSimpleClean,
       textNormalized: textNormalized ?? this.textNormalized,
     );
   }
@@ -965,6 +1012,9 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
     if (textUthmani.present) {
       map['text_uthmani'] = Variable<String>(textUthmani.value);
     }
+    if (textSimpleClean.present) {
+      map['text_simple_clean'] = Variable<String>(textSimpleClean.value);
+    }
     if (textNormalized.present) {
       map['text_normalized'] = Variable<String>(textNormalized.value);
     }
@@ -982,6 +1032,7 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
           ..write('hizbQuarter: $hizbQuarter, ')
           ..write('isSajdah: $isSajdah, ')
           ..write('textUthmani: $textUthmani, ')
+          ..write('textSimpleClean: $textSimpleClean, ')
           ..write('textNormalized: $textNormalized')
           ..write(')'))
         .toString();
@@ -4191,6 +4242,7 @@ typedef $$AyahsTableCreateCompanionBuilder = AyahsCompanion Function({
   required int hizbQuarter,
   Value<bool> isSajdah,
   required String textUthmani,
+  Value<String> textSimpleClean,
   required String textNormalized,
 });
 typedef $$AyahsTableUpdateCompanionBuilder = AyahsCompanion Function({
@@ -4202,6 +4254,7 @@ typedef $$AyahsTableUpdateCompanionBuilder = AyahsCompanion Function({
   Value<int> hizbQuarter,
   Value<bool> isSajdah,
   Value<String> textUthmani,
+  Value<String> textSimpleClean,
   Value<String> textNormalized,
 });
 
@@ -4267,6 +4320,11 @@ class $$AyahsTableFilterComposer extends Composer<_$AppDatabase, $AyahsTable> {
 
   ColumnFilters<String> get textUthmani => $composableBuilder(
     column: $table.textUthmani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4343,6 +4401,11 @@ class $$AyahsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get textNormalized => $composableBuilder(
     column: $table.textNormalized,
     builder: (column) => ColumnOrderings(column),
@@ -4407,6 +4470,11 @@ class $$AyahsTableAnnotationComposer
 
   GeneratedColumn<String> get textUthmani => $composableBuilder(
     column: $table.textUthmani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
     builder: (column) => column,
   );
 
@@ -4475,6 +4543,7 @@ class $$AyahsTableTableManager
                 Value<int> hizbQuarter = const Value.absent(),
                 Value<bool> isSajdah = const Value.absent(),
                 Value<String> textUthmani = const Value.absent(),
+                Value<String> textSimpleClean = const Value.absent(),
                 Value<String> textNormalized = const Value.absent(),
               }) => AyahsCompanion(
                 id: id,
@@ -4485,6 +4554,7 @@ class $$AyahsTableTableManager
                 hizbQuarter: hizbQuarter,
                 isSajdah: isSajdah,
                 textUthmani: textUthmani,
+                textSimpleClean: textSimpleClean,
                 textNormalized: textNormalized,
               ),
           createCompanionCallback:
@@ -4497,6 +4567,7 @@ class $$AyahsTableTableManager
                 required int hizbQuarter,
                 Value<bool> isSajdah = const Value.absent(),
                 required String textUthmani,
+                Value<String> textSimpleClean = const Value.absent(),
                 required String textNormalized,
               }) => AyahsCompanion.insert(
                 id: id,
@@ -4507,6 +4578,7 @@ class $$AyahsTableTableManager
                 hizbQuarter: hizbQuarter,
                 isSajdah: isSajdah,
                 textUthmani: textUthmani,
+                textSimpleClean: textSimpleClean,
                 textNormalized: textNormalized,
               ),
           withReferenceMapper: (p0) => p0
