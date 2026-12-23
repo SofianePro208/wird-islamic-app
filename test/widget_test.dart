@@ -343,15 +343,19 @@ void main() {
     await _pumpWirdApp(tester);
 
     expect(find.text(AppConstants.appName), findsOneWidget);
+    final homeText = tester.widget<Text>(find.text(AppConstants.appName));
+    final context = tester.element(find.byWidget(homeText));
+    expect(Directionality.of(context), TextDirection.rtl);
+
+    await tester.scrollUntilVisible(
+      find.text('وزارة الشؤون الدينية والأوقاف الجزائرية'),
+      300,
+    );
     expect(
       find.text('وزارة الشؤون الدينية والأوقاف الجزائرية'),
       findsOneWidget,
     );
     expect(find.text('حفص عن عاصم'), findsOneWidget);
-
-    final homeText = tester.widget<Text>(find.text(AppConstants.appName));
-    final context = tester.element(find.byWidget(homeText));
-    expect(Directionality.of(context), TextDirection.rtl);
   });
 
   testWidgets('Quran tab opens Fatiha and Tawbah with correct Basmalah rules', (
@@ -473,6 +477,10 @@ void main() {
 
     await tester.tap(find.text('الرئيسية'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('جامعة أم القرى (مكة المكرمة)'),
+      300,
+    );
     expect(find.text('جامعة أم القرى (مكة المكرمة)'), findsOneWidget);
   });
 

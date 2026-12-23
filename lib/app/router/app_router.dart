@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/adhkar/presentation/adhkar_category_screen.dart';
 import '../../features/adhkar/presentation/adhkar_hub_screen.dart';
+import '../../features/asma_allah/presentation/asma_screen.dart';
+import '../../features/hadith/presentation/hadith_detail_screen.dart';
+import '../../features/hadith/presentation/hadith_list_screen.dart';
+import '../../features/hadith/presentation/hadith_share_card_screen.dart';
 import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
@@ -19,6 +23,7 @@ import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
+import '../../features/zakat/presentation/zakat_screen.dart';
 import 'app_shell.dart';
 
 /// Stable route paths for deep linking and modular navigation.
@@ -39,6 +44,11 @@ abstract final class AppRoutes {
   static const String adhkarCategory = '/adhkar/category';
   static const String tasbih = '/tasbih';
   static const String hijriCalendar = '/hijri-calendar';
+  static const String hadith = '/hadith';
+  static const String hadithDetail = '/hadith/detail';
+  static const String hadithShareCard = '/hadith/share-card';
+  static const String asmaAllah = '/asma-allah';
+  static const String zakat = '/zakat';
   static const String settings = '/settings';
   static const String about = '/settings/about';
 }
@@ -230,6 +240,46 @@ GoRouter createAppRouter() {
         name: 'hijriCalendar',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const HijriCalendarScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.hadith,
+        name: 'hadith',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const HadithListScreen(),
+        routes: <RouteBase>[
+          GoRoute(
+            path: 'detail',
+            name: 'hadithDetail',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) {
+              final id =
+                  int.tryParse(state.uri.queryParameters['id'] ?? '') ?? 1;
+              return HadithDetailScreen(hadithId: id);
+            },
+          ),
+          GoRoute(
+            path: 'share-card',
+            name: 'hadithShareCard',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) {
+              final id =
+                  int.tryParse(state.uri.queryParameters['id'] ?? '') ?? 1;
+              return HadithShareCardScreen(hadithId: id);
+            },
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.asmaAllah,
+        name: 'asmaAllah',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AsmaScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.zakat,
+        name: 'zakat',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ZakatScreen(),
       ),
     ],
   );

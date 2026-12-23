@@ -108,6 +108,12 @@ class AboutScreen extends StatelessWidget {
                 ),
                 Divider(),
                 _AttributionTile(
+                  title: 'الأربعون النووية وأسماء الله الحسنى',
+                  subtitle: 'متن الأربعين النووية عبر fawazahmed0/hadith-api وشرحها عبر osamayy/40-hadith-nawawi-db؛ أسماء الله الحسنى من كتاب د. سعيد القحطاني عبر rn0x/Names_Of_Allah_Json (MIT).',
+                  url: 'https://github.com/rn0x/Names_Of_Allah_Json',
+                ),
+                Divider(),
+                _AttributionTile(
                   title: 'القبلة والتقويم الهجري',
                   subtitle: 'تصحيح الانحراف المغناطيسي عبر نموذج NOAA WMM2025 (true_compass) وتحويل تقويم أم القرى (hijri_core).',
                   url:

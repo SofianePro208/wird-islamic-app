@@ -9,6 +9,8 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../hadith/domain/hadith_entities.dart';
+import '../../hadith/presentation/hadith_providers.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
@@ -47,6 +49,7 @@ class HomeScreen extends ConsumerWidget {
       (prefs.quranFontScale * 100).round(),
       useArabicDigits: prefs.useArabicDigits,
     );
+    final dailyHadith = ref.watch(dailyHadithProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -114,6 +117,44 @@ class HomeScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            ),
+            if (dailyHadith != null) ...[
+              const SizedBox(height: 14),
+              _DailyHadithCard(
+                hadith: dailyHadith,
+                useArabicDigits: prefs.useArabicDigits,
+                onTap: () => context.push(
+                  '${AppRoutes.hadithDetail}?id=${dailyHadith.id}',
+                ),
+              ),
+            ],
+            const SizedBox(height: 22),
+            const WirdSectionHeader(title: 'المكتبة والأدوات الإسلامية'),
+            _ModuleLinkCard(
+              icon: Icons.menu_book_outlined,
+              title: 'الأربعون النووية',
+              subtitle: '42 حديثاً كاملاً بالشرح والفوائد، بحث فوري، مفضلة ومشاركة كصورة',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.hadith),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.brightness_7_outlined,
+              title: 'أسماء الله الحسنى',
+              subtitle: '99 اسماً بالتشكيل الصحيح والمعاني والدلالات الإيمانية دون إنترنت',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.asmaAllah),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.calculate_outlined,
+              title: 'حاسبة الزكاة',
+              subtitle: 'النقود والذهب (24/21/18) والفضة وعروض التجارة والديون بالدينار الجزائري وغيره',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.zakat),
             ),
             const SizedBox(height: 22),
             WirdSectionHeader(
@@ -504,6 +545,86 @@ class _ModuleLinkCard extends StatelessWidget {
               Icon(
                 Icons.chevron_right_rounded,
                 color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DailyHadithCard extends StatelessWidget {
+  const _DailyHadithCard({
+    required this.hadith,
+    required this.useArabicDigits,
+    required this.onTap,
+  });
+
+  final NawawiHadith hadith;
+  final bool useArabicDigits;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final numStr = ArabicNormalizer.formatNumber(
+      hadith.id,
+      useArabicDigits: useArabicDigits,
+    );
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ext.goldContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'حديث اليوم • $numStr',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: ext.goldAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(hadith.title, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 6),
+              Text(
+                hadith.text,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(height: 1.65),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${hadith.narrator} • ${hadith.source}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
