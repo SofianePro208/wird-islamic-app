@@ -44,10 +44,13 @@ void main() {
     expect(hafs.length, greaterThanOrEqualTo(4));
     expect(warsh.length, greaterThanOrEqualTo(3));
 
-    for (final reciter in hafs) {
-      expect(reciter.supportsAyahByAyah, isTrue);
+    final ayahByAyahHafs = hafs.where((r) => r.supportsAyahByAyah).toList();
+    expect(ayahByAyahHafs.length, greaterThanOrEqualTo(4));
+    for (final reciter in ayahByAyahHafs) {
       expect(reciter.ayahUrl(1, 1), endsWith('/001001.mp3'));
       expect(reciter.ayahUrl(114, 6), endsWith('/114006.mp3'));
+    }
+    for (final reciter in hafs) {
       expect(reciter.surahUrl(2), endsWith('/002.mp3'));
     }
 

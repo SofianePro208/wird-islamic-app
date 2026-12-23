@@ -63,21 +63,31 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
         title: const Text('القرآن الكريم'),
         actions: [
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: 'مُخطّط الختمة',
             onPressed: () => context.push(AppRoutes.quranKhatmah),
             icon: const Icon(Icons.flag_outlined),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'مكتبة القراء MP3',
+            onPressed: () => context.push(AppRoutes.audioLibrary),
+            icon: const Icon(Icons.library_music_outlined),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: 'مشغل التلاوة',
             onPressed: () => context.push(AppRoutes.quranPlayer),
             icon: const Icon(Icons.headphones_rounded),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: 'التفاسير والتنزيلات',
             onPressed: () => context.push(AppRoutes.quranDownloads),
             icon: const Icon(Icons.download_for_offline_outlined),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: 'البحث في الآيات',
             onPressed: () => context.push(AppRoutes.quranSearch),
             icon: const Icon(Icons.search_rounded),

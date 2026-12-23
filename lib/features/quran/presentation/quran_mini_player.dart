@@ -8,6 +8,7 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../audio_library/presentation/widgets/reciter_avatar.dart';
 import 'tafsir_audio_providers.dart';
 
 /// Persistent compact audio bar shown above navigation chrome while playing.
@@ -51,20 +52,10 @@ class QuranMiniPlayer extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: ext.subtleBadgeSurface,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  snapshot.isPlayingOffline
-                      ? Icons.offline_pin_rounded
-                      : Icons.graphic_eq_rounded,
-                  color: theme.colorScheme.primary,
-                  size: 20,
-                ),
+              ReciterAvatar(
+                reciter: snapshot.reciter,
+                radius: 20,
+                borderWidth: 1.4,
               ),
               const SizedBox(width: 10),
               Expanded(

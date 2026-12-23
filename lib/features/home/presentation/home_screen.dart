@@ -165,6 +165,15 @@ class HomeScreen extends ConsumerWidget {
               isReady: true,
               onTap: () => context.push(AppRoutes.worshipTracker),
             ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.library_music_outlined,
+              title: 'مكتبة القرآن الصوتي MP3',
+              subtitle: '34 قارئاً ومصحفاً (حفص وورش) بصور القراء، قوائم التشغيل، وطابور التحميل',
+              badgeLabel: 'MP3',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.audioLibrary),
+            ),
             const SizedBox(height: 22),
             WirdSectionHeader(
               title: 'إعداداتك الفعّالة الآن',

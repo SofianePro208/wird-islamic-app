@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../audio_library/presentation/audio_library_providers.dart';
 import '../data/audio_download_manager.dart';
 import '../data/drift_tafsir_repository.dart';
 import '../data/quran_audio_handler.dart';
@@ -27,8 +28,25 @@ final audioDownloadManagerProvider = Provider<AudioDownloadManager>((ref) {
 /// Overridden in `main()` after `AudioService.init`; falls back to a standalone
 /// [QuranAudioHandler] cleanly if uninitialized (e.g. during tests).
 final quranAudioHandlerProvider = Provider<QuranAudioHandler>((ref) {
+  final cache = ref.watch(reciterPortraitCacheProvider);
   final handler = QuranAudioHandler(
     downloadManager: ref.watch(audioDownloadManagerProvider),
+    portraitFileResolver: (reciter) async {
+      final file = await cache.resolvePortrait(reciter);
+      return file != null ? Uri.file(file.path) : null;
+    },
+    onPositionSaved: (reciterId, surahId, position, duration) {
+      unawaited(
+        ref
+            .read(audioLibraryProvider.notifier)
+            .saveResumePosition(
+              reciterId: reciterId,
+              surahId: surahId,
+              position: position,
+              duration: duration,
+            ),
+      );
+    },
   );
   ref.onDispose(() {
     unawaited(handler.dispose());

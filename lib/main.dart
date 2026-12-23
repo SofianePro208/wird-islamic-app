@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,10 +14,15 @@ import 'package:timezone/timezone.dart' as tz;
 import 'app/app.dart';
 import 'core/network/dio_client.dart';
 import 'core/providers/core_providers.dart';
+import 'features/audio_library/data/audio_library_repository.dart';
+import 'features/audio_library/data/reciter_portrait_cache.dart';
+import 'features/audio_library/domain/audio_library_entities.dart';
+import 'features/audio_library/presentation/audio_library_providers.dart';
 import 'features/prayer_times/data/adhan_notification_service_impl.dart';
 import 'features/prayer_times/presentation/prayer_providers.dart';
 import 'features/quran/data/audio_download_manager.dart';
 import 'features/quran/data/quran_audio_handler.dart';
+import 'features/quran/domain/audio_entities.dart';
 import 'features/quran/presentation/tafsir_audio_providers.dart';
 
 Future<void> _initTimezones() async {
@@ -28,12 +35,53 @@ Future<void> _initTimezones() async {
   }
 }
 
-Future<QuranAudioHandler> _initAudioHandler(
-  AudioDownloadManager downloadManager,
-) async {
+Future<QuranAudioHandler> _initAudioHandler({
+  required AudioDownloadManager downloadManager,
+  required ReciterPortraitCache portraitCache,
+  required AudioLibraryRepository libraryRepo,
+}) async {
+  void persistResume(
+    String reciterId,
+    int surahId,
+    Duration position,
+    Duration duration,
+  ) {
+    final current = Map<String, ResumePosition>.from(
+      libraryRepo.loadResumePositions(),
+    );
+    final key = '$reciterId:$surahId';
+    final nearEnd =
+        duration.inMilliseconds > 5000 &&
+        position.inMilliseconds >= duration.inMilliseconds - 3000;
+    if (position.inMilliseconds < 2000 || nearEnd) {
+      if (!current.containsKey(key)) {
+        return;
+      }
+      current.remove(key);
+    } else {
+      current[key] = ResumePosition(
+        reciterId: reciterId,
+        surahId: surahId,
+        positionMs: position.inMilliseconds,
+        durationMs: duration.inMilliseconds,
+        updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+    unawaited(libraryRepo.saveResumePositions(current));
+  }
+
+  Future<Uri?> resolvePortrait(QuranReciter reciter) async {
+    final file = await portraitCache.resolvePortrait(reciter);
+    return file != null ? Uri.file(file.path) : null;
+  }
+
   try {
     return await AudioService.init(
-      builder: () => QuranAudioHandler(downloadManager: downloadManager),
+      builder: () => QuranAudioHandler(
+        downloadManager: downloadManager,
+        portraitFileResolver: resolvePortrait,
+        onPositionSaved: persistResume,
+      ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.wird.wird.audio',
         androidNotificationChannelName: 'تلاوة القرآن الكريم — وِرد',
@@ -43,7 +91,11 @@ Future<QuranAudioHandler> _initAudioHandler(
       ),
     );
   } on Object {
-    return QuranAudioHandler(downloadManager: downloadManager);
+    return QuranAudioHandler(
+      downloadManager: downloadManager,
+      portraitFileResolver: resolvePortrait,
+      onPositionSaved: persistResume,
+    );
   }
 }
 
@@ -61,7 +113,13 @@ Future<void> main() async {
   final connectivity = Connectivity();
   final dioClient = DioClient(connectivity: connectivity);
   final downloadManager = AudioDownloadManager(dioClient: dioClient);
-  final audioHandler = await _initAudioHandler(downloadManager);
+  final portraitCache = ReciterPortraitCache(dioClient: dioClient);
+  final libraryRepo = AudioLibraryRepository(sharedPreferences);
+  final audioHandler = await _initAudioHandler(
+    downloadManager: downloadManager,
+    portraitCache: portraitCache,
+    libraryRepo: libraryRepo,
+  );
 
   runApp(
     ProviderScope(
@@ -71,6 +129,7 @@ Future<void> main() async {
         dioClientProvider.overrideWithValue(dioClient),
         adhanNotificationServiceProvider.overrideWithValue(notificationService),
         audioDownloadManagerProvider.overrideWithValue(downloadManager),
+        reciterPortraitCacheProvider.overrideWithValue(portraitCache),
         quranAudioHandlerProvider.overrideWithValue(audioHandler),
       ],
       child: const WirdApp(),

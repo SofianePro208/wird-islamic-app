@@ -11,6 +11,9 @@ import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../audio_library/domain/audio_library_entities.dart';
+import '../../audio_library/presentation/audio_library_providers.dart';
+import '../../audio_library/presentation/widgets/reciter_avatar.dart';
 import '../data/quran_audio_handler.dart';
 import '../domain/audio_entities.dart';
 import 'quran_providers.dart';
@@ -66,10 +69,58 @@ class QuranPlayerScreen extends ConsumerWidget {
     final maxMs = snapshot.duration.inMilliseconds.clamp(1, 1 << 30).toDouble();
     final posMs = snapshot.position.inMilliseconds.clamp(0, maxMs).toDouble();
 
+    final shownReciter = snapshot.isActive ? snapshot.reciter : activeReciter;
+    final libState = ref.watch(audioLibraryProvider);
+    final currentTrack = AudioTrackRef(
+      reciterId: shownReciter.id,
+      surahId: activeSurahId,
+      surahNameAr: surahName,
+      totalAyahs: totalAyahs,
+    );
+    final isFavTrack = libState.isTrackInPlaylist(
+      AudioPlaylist.favoritesPlaylistId,
+      shownReciter.id,
+      activeSurahId,
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('مشغل التلاوة'),
         actions: [
+          IconButton(
+            tooltip: isFavTrack ? 'إزالة من المفضلة' : 'إضافة للمفضلة الصوتية',
+            onPressed: () async {
+              final added = await ref
+                  .read(audioLibraryProvider.notifier)
+                  .toggleTrackInPlaylist(
+                    playlistId: AudioPlaylist.favoritesPlaylistId,
+                    track: currentTrack,
+                  );
+              if (!context.mounted) {
+                return;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    added
+                        ? 'أُضيفت السورة إلى «المفضلة الصوتية».'
+                        : 'أُزيلت السورة من «المفضلة الصوتية».',
+                  ),
+                ),
+              );
+            },
+            icon: Icon(
+              isFavTrack
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              color: isFavTrack ? theme.colorScheme.error : null,
+            ),
+          ),
+          IconButton(
+            tooltip: 'مكتبة القراء MP3',
+            onPressed: () => context.push(AppRoutes.audioLibrary),
+            icon: const Icon(Icons.library_music_outlined),
+          ),
           IconButton(
             tooltip: 'إدارة التنزيلات',
             onPressed: () => context.push(AppRoutes.quranDownloads),
@@ -101,11 +152,13 @@ class QuranPlayerScreen extends ConsumerWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(22),
                     child: Column(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          alignment: WrapAlignment.center,
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -117,16 +170,29 @@ class QuranPlayerScreen extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Text(
-                                snapshot.isActive
-                                    ? snapshot.reciter.riwayah.labelAr
-                                    : activeReciter.riwayah.labelAr,
+                                shownReciter.riwayah.labelAr,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: Colors.white,
                                 ),
                               ),
                             ),
-                            if (snapshot.isPlayingOffline) ...[
-                              const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                shownReciter.style.labelAr,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            if (snapshot.isPlayingOffline)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -143,10 +209,15 @@ class QuranPlayerScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
+                        ReciterAvatar(
+                          reciter: shownReciter,
+                          radius: 44,
+                          borderWidth: 2.2,
+                        ),
+                        const SizedBox(height: 14),
                         Text(
                           'سورة $surahName',
                           style: theme.textTheme.displaySmall?.copyWith(
@@ -156,9 +227,7 @@ class QuranPlayerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          snapshot.isActive
-                              ? snapshot.reciter.nameAr
-                              : activeReciter.nameAr,
+                          shownReciter.nameAr,
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: ext.goldAccent,
                           ),
@@ -225,22 +294,33 @@ class QuranPlayerScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 6,
             children: [
               IconButton(
+                tooltip: 'تأخير 10 ثوانٍ',
+                onPressed: snapshot.isActive
+                    ? () => unawaited(
+                        handler.seekBy(const Duration(seconds: -10)),
+                      )
+                    : null,
+                icon: const Icon(Icons.replay_10_rounded),
+              ),
+              IconButton(
                 tooltip: 'السابق',
-                iconSize: 32,
+                iconSize: 30,
                 onPressed: snapshot.isActive
                     ? () => unawaited(handler.skipToPrevious())
                     : null,
                 icon: const Icon(Icons.skip_next_rounded),
               ),
-              const SizedBox(width: 12),
               FilledButton(
                 style: FilledButton.styleFrom(
                   shape: const CircleBorder(),
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                 ),
                 onPressed: () {
                   if (snapshot.isPlaying) {
@@ -260,8 +340,8 @@ class QuranPlayerScreen extends ConsumerWidget {
                 },
                 child: snapshot.isBuffering
                     ? const SizedBox(
-                        width: 28,
-                        height: 28,
+                        width: 26,
+                        height: 26,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
                           color: Colors.white,
@@ -271,21 +351,54 @@ class QuranPlayerScreen extends ConsumerWidget {
                         snapshot.isPlaying
                             ? Icons.pause_rounded
                             : Icons.play_arrow_rounded,
-                        size: 34,
+                        size: 32,
                       ),
               ),
-              const SizedBox(width: 12),
               IconButton(
                 tooltip: 'التالي',
-                iconSize: 32,
+                iconSize: 30,
                 onPressed: snapshot.isActive
                     ? () => unawaited(handler.skipToNext())
                     : null,
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
+              IconButton(
+                tooltip: 'تقديم 10 ثوانٍ',
+                onPressed: snapshot.isActive
+                    ? () =>
+                          unawaited(handler.seekBy(const Duration(seconds: 10)))
+                    : null,
+                icon: const Icon(Icons.forward_10_rounded),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              FilterChip(
+                avatar: Icon(
+                  Icons.shuffle_rounded,
+                  size: 16,
+                  color: snapshot.shuffleEnabled
+                      ? theme.colorScheme.primary
+                      : null,
+                ),
+                label: const Text('تشغيل عشوائي'),
+                selected: snapshot.shuffleEnabled,
+                onSelected: (enabled) =>
+                    unawaited(handler.setShuffleEnabled(enabled: enabled)),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.library_music_outlined, size: 16),
+                label: Text('القراء (${QuranReciter.catalog.length})'),
+                onPressed: () => context.push(AppRoutes.audioLibrary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),

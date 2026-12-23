@@ -13,14 +13,19 @@ import 'audio_download_manager.dart';
 /// Always cancels every [StreamSubscription] and disposes [AudioPlayer] in
 /// [dispose] to guarantee zero memory leaks.
 class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
-  QuranAudioHandler({required this._downloadManager, AudioPlayer? player})
-    : _player = player ?? AudioPlayer() {
+  QuranAudioHandler({
+    required this._downloadManager,
+    AudioPlayer? player,
+    this.portraitFileResolver,
+    this.onPositionSaved,
+  }) : _player = player ?? AudioPlayer() {
     _subscriptions.add(
       _player.playbackEventStream.listen(_broadcastPlaybackState),
     );
     _subscriptions.add(
       _player.positionStream.listen((position) {
         _emit(_snapshot.copyWith(position: position));
+        _maybeSaveResumePosition(position);
       }),
     );
     _subscriptions.add(
@@ -33,6 +38,9 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     _subscriptions.add(
       _player.playingStream.listen((playing) {
         _emit(_snapshot.copyWith(isPlaying: playing));
+        if (!playing) {
+          _saveResumeNow();
+        }
       }),
     );
     _subscriptions.add(
@@ -65,6 +73,14 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   final AudioDownloadManager _downloadManager;
   final AudioPlayer _player;
+  final Future<Uri?> Function(QuranReciter reciter)? portraitFileResolver;
+  final void Function(
+    String reciterId,
+    int surahId,
+    Duration position,
+    Duration duration,
+  )?
+  onPositionSaved;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final StreamController<QuranAudioSnapshot> _snapshotController =
       StreamController<QuranAudioSnapshot>.broadcast();
@@ -75,6 +91,11 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _disposed = false;
   Timer? _sleepTimer;
   DateTime? _sleepDeadline;
+  DateTime _lastResumeSaveAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Uri? _activeArtworkUri;
+  List<({String reciterId, int surahId, String surahNameAr, int totalAyahs})>
+  _surahQueue = const [];
+  int _surahQueueIndex = -1;
 
   static const Duration _fadeOutWindow = Duration(seconds: 5);
   static const List<int> supportedSleepMinutes = [5, 10, 15, 30, 45, 60];
@@ -86,6 +107,56 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     _snapshot = next;
     if (!_snapshotController.isClosed) {
       _snapshotController.add(next);
+    }
+  }
+
+  void _maybeSaveResumePosition(Duration position) {
+    if (_snapshot.isAyahByAyah || !_snapshot.isActive) {
+      return;
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastResumeSaveAt).inSeconds < 5) {
+      return;
+    }
+    _lastResumeSaveAt = now;
+    onPositionSaved?.call(
+      _snapshot.reciter.id,
+      _snapshot.surahId,
+      position,
+      _snapshot.duration,
+    );
+  }
+
+  void _saveResumeNow() {
+    if (_snapshot.isAyahByAyah || !_snapshot.isActive) {
+      return;
+    }
+    _lastResumeSaveAt = DateTime.now();
+    onPositionSaved?.call(
+      _snapshot.reciter.id,
+      _snapshot.surahId,
+      _snapshot.position,
+      _snapshot.duration,
+    );
+  }
+
+  Future<void> _resolveArtworkFor(QuranReciter reciter) async {
+    final resolver = portraitFileResolver;
+    if (resolver == null) {
+      _activeArtworkUri = null;
+      return;
+    }
+    try {
+      final uri = await resolver(reciter);
+      if (_disposed || _snapshot.reciter.id != reciter.id) {
+        return;
+      }
+      if (uri != _activeArtworkUri) {
+        _activeArtworkUri = uri;
+        _updateMediaItem();
+      }
+    } on Object {
+      // Never block playback if portrait fetch fails.
     }
   }
 
@@ -134,8 +205,46 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  /// Starts playing an ordered or shuffled MP3 full-surah queue (e.g. a playlist
+  /// or all available surahs of a reciter).
+  Future<void> playSurahQueue({
+    required List<
+      ({String reciterId, int surahId, String surahNameAr, int totalAyahs})
+    >
+    tracks,
+    int initialIndex = 0,
+    bool shuffle = false,
+  }) async {
+    if (tracks.isEmpty) {
+      return;
+    }
+    final safeQueue = List.of(tracks);
+    if (shuffle && safeQueue.length > 1) {
+      final first = safeQueue.removeAt(
+        initialIndex.clamp(0, safeQueue.length - 1),
+      );
+      safeQueue.shuffle();
+      safeQueue.insert(0, first);
+      _surahQueue = List.unmodifiable(safeQueue);
+      _surahQueueIndex = 0;
+    } else {
+      _surahQueue = List.unmodifiable(safeQueue);
+      _surahQueueIndex = initialIndex.clamp(0, _surahQueue.length - 1);
+    }
+    _emit(_snapshot.copyWith(shuffleEnabled: shuffle));
+    final current = _surahQueue[_surahQueueIndex];
+    await playSurah(
+      reciter: QuranReciter.byId(current.reciterId),
+      surahId: current.surahId,
+      surahNameAr: current.surahNameAr,
+      totalAyahs: current.totalAyahs,
+      forceFullSurah: true,
+      preserveQueue: true,
+    );
+  }
+
   /// Starts playing a surah (prefers offline downloaded MP3 if available,
-  /// otherwise ayah-by-ayah for Hafs or full-surah stream for Warsh).
+  /// otherwise ayah-by-ayah for Hafs or full-surah stream for Warsh/MP3 library).
   Future<void> playSurah({
     required QuranReciter reciter,
     required int surahId,
@@ -143,9 +252,30 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     required int totalAyahs,
     int startAyah = 1,
     bool forceFullSurah = false,
+    bool preserveQueue = false,
+    Duration initialPosition = Duration.zero,
   }) async {
+    _saveResumeNow();
+    if (!preserveQueue) {
+      _surahQueue = const [];
+      _surahQueueIndex = -1;
+    }
     await _ensureAudioSession();
     final safeStart = startAyah.clamp(1, totalAyahs);
+    if (!reciter.hasSurah(surahId)) {
+      _emit(
+        _snapshot.copyWith(
+          isActive: true,
+          isPlaying: false,
+          isBuffering: false,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          errorMessage: 'هذه السورة غير متاحة حالياً في تسجيل هذا القارئ.',
+        ),
+      );
+      return;
+    }
 
     try {
       final localFile = await _downloadManager.getLocalSurahFile(
@@ -157,6 +287,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       final useAyahByAyah =
           !useOffline && !forceFullSurah && reciter.supportsAyahByAyah;
 
+      _activeArtworkUri = null;
       _emit(
         _snapshot.copyWith(
           isActive: true,
@@ -168,7 +299,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
           surahNameAr: surahNameAr,
           ayahNumber: safeStart,
           totalAyahs: totalAyahs,
-          position: Duration.zero,
+          position: useAyahByAyah ? Duration.zero : initialPosition,
           duration: Duration.zero,
           rangeStartAyah: safeStart,
           rangeEndAyah: totalAyahs,
@@ -176,9 +307,13 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         ),
       );
       _updateMediaItem();
+      unawaited(_resolveArtworkFor(reciter));
 
       if (useOffline) {
-        await _player.setAudioSource(AudioSource.file(localFile.path));
+        await _player.setAudioSource(
+          AudioSource.file(localFile.path),
+          initialPosition: initialPosition,
+        );
       } else if (useAyahByAyah) {
         final sources = <AudioSource>[
           for (var ayah = 1; ayah <= totalAyahs; ayah++)
@@ -192,6 +327,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       } else {
         await _player.setAudioSource(
           AudioSource.uri(Uri.parse(reciter.surahUrl(surahId))),
+          initialPosition: initialPosition,
         );
       }
 
@@ -226,6 +362,11 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         await seekToAyah(1);
       }
       await play();
+    } else if (!_snapshot.isAyahByAyah &&
+        _surahQueue.isNotEmpty &&
+        _surahQueueIndex >= 0 &&
+        _surahQueueIndex < _surahQueue.length - 1) {
+      await skipToNext();
     }
   }
 
@@ -372,6 +513,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    _saveResumeNow();
     cancelSleepTimer();
     await _player.setVolume(1.0);
     await _player.stop();
@@ -382,6 +524,39 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> seek(Duration position) => _player.seek(position);
 
+  /// Seeks relative to the current position (e.g. `-10s` or `+10s`), clamped safely.
+  Future<void> seekBy(Duration delta) async {
+    final maxDuration = _snapshot.duration > Duration.zero
+        ? _snapshot.duration
+        : (_player.duration ?? Duration.zero);
+    final rawTarget = _player.position + delta;
+    final clamped = rawTarget.isNegative
+        ? Duration.zero
+        : (maxDuration > Duration.zero && rawTarget > maxDuration
+              ? maxDuration
+              : rawTarget);
+    await seek(clamped);
+    _emit(_snapshot.copyWith(position: clamped));
+  }
+
+  /// Toggles shuffle mode for MP3 full-surah queue playback.
+  Future<void> setShuffleEnabled({required bool enabled}) async {
+    if (_surahQueue.length > 1 && enabled != _snapshot.shuffleEnabled) {
+      final current = _surahQueueIndex.clamp(0, _surahQueue.length - 1);
+      final currentTrack = _surahQueue[current];
+      final reordered = List.of(_surahQueue)..removeAt(current);
+      if (enabled) {
+        reordered.shuffle();
+      } else {
+        reordered.sort((a, b) => a.surahId.compareTo(b.surahId));
+      }
+      reordered.insert(0, currentTrack);
+      _surahQueue = List.unmodifiable(reordered);
+      _surahQueueIndex = 0;
+    }
+    _emit(_snapshot.copyWith(shuffleEnabled: enabled));
+  }
+
   @override
   Future<void> skipToNext() async {
     if (_snapshot.isAyahByAyah && _player.hasNext) {
@@ -389,6 +564,20 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     } else if (_snapshot.isAyahByAyah &&
         _snapshot.ayahNumber < _snapshot.totalAyahs) {
       await seekToAyah(_snapshot.ayahNumber + 1);
+    } else if (!_snapshot.isAyahByAyah &&
+        _surahQueue.isNotEmpty &&
+        _surahQueueIndex >= 0 &&
+        _surahQueueIndex < _surahQueue.length - 1) {
+      _surahQueueIndex++;
+      final next = _surahQueue[_surahQueueIndex];
+      await playSurah(
+        reciter: QuranReciter.byId(next.reciterId),
+        surahId: next.surahId,
+        surahNameAr: next.surahNameAr,
+        totalAyahs: next.totalAyahs,
+        forceFullSurah: true,
+        preserveQueue: true,
+      );
     }
   }
 
@@ -398,6 +587,20 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.seekToPrevious();
     } else if (_snapshot.isAyahByAyah && _snapshot.ayahNumber > 1) {
       await seekToAyah(_snapshot.ayahNumber - 1);
+    } else if (!_snapshot.isAyahByAyah &&
+        _surahQueue.isNotEmpty &&
+        _surahQueueIndex > 0 &&
+        _player.position < const Duration(seconds: 4)) {
+      _surahQueueIndex--;
+      final prev = _surahQueue[_surahQueueIndex];
+      await playSurah(
+        reciter: QuranReciter.byId(prev.reciterId),
+        surahId: prev.surahId,
+        surahNameAr: prev.surahNameAr,
+        totalAyahs: prev.totalAyahs,
+        forceFullSurah: true,
+        preserveQueue: true,
+      );
     } else {
       await _player.seek(Duration.zero);
     }
@@ -414,6 +617,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         title: 'سورة ${_snapshot.surahNameAr}',
         artist: subtitle,
         duration: _player.duration,
+        artUri: _activeArtworkUri,
       ),
     );
   }
@@ -426,13 +630,14 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       ProcessingState.ready => AudioProcessingState.ready,
       ProcessingState.completed => AudioProcessingState.completed,
     };
+    final hasSkip = _snapshot.isAyahByAyah || _surahQueue.length > 1;
 
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
-          if (_snapshot.isAyahByAyah) MediaControl.skipToPrevious,
+          if (hasSkip) MediaControl.skipToPrevious,
           if (_player.playing) MediaControl.pause else MediaControl.play,
-          if (_snapshot.isAyahByAyah) MediaControl.skipToNext,
+          if (hasSkip) MediaControl.skipToNext,
           MediaControl.stop,
         ],
         systemActions: const {
@@ -440,9 +645,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: _snapshot.isAyahByAyah
-            ? const [0, 1, 2]
-            : const [0, 1],
+        androidCompactActionIndices: hasSkip ? const [0, 1, 2] : const [0, 1],
         processingState: processingState,
         playing: _player.playing,
         updatePosition: _player.position,

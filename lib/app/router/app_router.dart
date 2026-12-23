@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/adhkar/presentation/adhkar_category_screen.dart';
 import '../../features/adhkar/presentation/adhkar_hub_screen.dart';
 import '../../features/asma_allah/presentation/asma_screen.dart';
+import '../../features/audio_library/presentation/audio_library_screen.dart';
+import '../../features/audio_library/presentation/reciter_detail_screen.dart';
 import '../../features/backup/presentation/backup_screen.dart';
 import '../../features/floating_adhkar/presentation/floating_adhkar_screen.dart';
 import '../../features/hadith/presentation/hadith_detail_screen.dart';
@@ -40,6 +42,7 @@ abstract final class AppRoutes {
   static const String quranDownloads = '/quran/downloads';
   static const String quranKhatmah = '/quran/khatmah';
   static const String quranShareCard = '/quran/share-card';
+  static const String audioLibrary = '/audio-library';
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
@@ -306,6 +309,25 @@ GoRouter createAppRouter() {
         name: 'asmaAllah',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const AsmaScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.audioLibrary,
+        name: 'audioLibrary',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return AudioLibraryScreen(initialTab: tab);
+        },
+        routes: <RouteBase>[
+          GoRoute(
+            path: 'reciter/:id',
+            name: 'reciterDetail',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => ReciterDetailScreen(
+              reciterId: state.pathParameters['id'] ?? 'husary_hafs',
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.zakat,
