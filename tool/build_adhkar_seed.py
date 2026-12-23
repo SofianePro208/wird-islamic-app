@@ -2,12 +2,11 @@
 """Builds assets/data/adhkar_hisn.json from verified open-source datasets:
 1. osamayy/azkar-db (morning & evening adhkar with integer repeat counts, references, virtues)
 2. rn0x/hisn_almuslim_json (Hisn al-Muslim chapters with scholarly footnotes/references)
-3. Local assets/data/quran_seed.json.gz (verbatim Tanzil Uthmani v1.1 Quranic duas)
+3. Local assets/data/quran_seed.json (verbatim Tanzil Uthmani v1.1 Quranic duas)
 """
 
 from __future__ import annotations
 
-import gzip
 import json
 import re
 from pathlib import Path
@@ -15,7 +14,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = ROOT / "assets" / "data" / "adhkar_hisn.json"
-QURAN_SEED = ROOT / "assets" / "data" / "quran_seed.json.gz"
+QURAN_SEED = ROOT / "assets" / "data" / "quran_seed.json"
 HISN_PATH = Path("/tmp/hisn_src.json")
 AZKAR_DB_PATH = Path("/tmp/azkar_db.json")
 
@@ -182,8 +181,7 @@ def build_morning_evening(
 
 
 def build_quranic_duas(next_id: int) -> tuple[list[dict[str, Any]], int]:
-    with gzip.open(QURAN_SEED, "rt", encoding="utf-8") as fh:
-        seed = json.load(fh)
+    seed = json.loads(QURAN_SEED.read_text(encoding="utf-8"))
     surah_names = {s["id"]: s["nameAr"] for s in seed["surahs"]}
     ayah_lookup: dict[tuple[int, int], str] = {
         (a["s"], a["a"]): a["u"] for a in seed["ayahs"]

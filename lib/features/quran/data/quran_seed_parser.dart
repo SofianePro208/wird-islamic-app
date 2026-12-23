@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import '../../../core/utils/arabic_normalizer.dart';
 
-/// Parsed raw surah record returned from background isolate decompression.
+/// Parsed raw surah record returned from background isolate decoding.
 final class ParsedSurahRow {
   const ParsedSurahRow({
     required this.id,
@@ -56,10 +56,16 @@ final class ParsedQuranSeed {
   final List<ParsedAyahRow> ayahs;
 }
 
-/// Top-level pure function executed via `Isolate.run` so gzip decompression,
-/// JSON decoding, and Arabic normalization never block the UI thread.
-ParsedQuranSeed parseQuranSeedGzipBytes(Uint8List gzipBytes) {
-  final jsonBytes = gzip.decode(gzipBytes);
+/// Top-level pure function executed via `Isolate.run` so JSON decoding and
+/// Arabic normalization never block the UI thread.
+///
+/// Accepts plain UTF-8 JSON bytes (preferred, immune to Android AAPT2 `.gz`
+/// stripping) and transparently detects gzip magic bytes (`0x1F 0x8B`) if ever
+/// given compressed bytes.
+ParsedQuranSeed parseQuranSeedBytes(Uint8List rawBytes) {
+  final isGzip =
+      rawBytes.length >= 2 && rawBytes[0] == 0x1F && rawBytes[1] == 0x8B;
+  final jsonBytes = isGzip ? gzip.decode(rawBytes) : rawBytes;
   final decoded = jsonDecode(utf8.decode(jsonBytes)) as Map<String, dynamic>;
 
   final rawSurahs = decoded['surahs'] as List<dynamic>;

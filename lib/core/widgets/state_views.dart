@@ -1,6 +1,41 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Displays a consistent Arabic error state with an optional recovery action.
+import '../errors/failures.dart';
+
+/// Formats a user-invisible diagnostic string for collapsible error views.
+String formatTechnicalDetails(Object error, [StackTrace? stackTrace]) {
+  final buffer = StringBuffer();
+  if (error is Failure) {
+    buffer.writeln('code: ${error.code}');
+    if (error.cause != null) {
+      buffer.writeln(error.cause);
+    } else {
+      buffer.writeln(error.message);
+    }
+  } else {
+    buffer.writeln(error);
+  }
+
+  final hasTrace = buffer.toString().contains('#0 ');
+  if (!hasTrace && stackTrace != null) {
+    final topLines = stackTrace
+        .toString()
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .take(6)
+        .join('\n');
+    if (topLines.isNotEmpty) {
+      buffer.writeln(topLines);
+    }
+  }
+  return buffer.toString().trim();
+}
+
+/// Displays a consistent Arabic error state with an optional recovery action
+/// and collapsible technical diagnostics for field troubleshooting.
 class WirdErrorView extends StatelessWidget {
   const WirdErrorView({
     super.key,
@@ -9,6 +44,7 @@ class WirdErrorView extends StatelessWidget {
     this.actionLabel = 'إعادة المحاولة',
     this.onAction,
     this.icon = Icons.error_outline_rounded,
+    this.technicalDetails,
   });
 
   final String title;
@@ -16,12 +52,14 @@ class WirdErrorView extends StatelessWidget {
   final String actionLabel;
   final VoidCallback? onAction;
   final IconData icon;
+  final String? technicalDetails;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final details = technicalDetails?.trim();
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -54,9 +92,111 @@ class WirdErrorView extends StatelessWidget {
                 label: Text(actionLabel),
               ),
             ],
+            if (details != null && details.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _TechnicalDetailsSection(details: details),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TechnicalDetailsSection extends StatefulWidget {
+  const _TechnicalDetailsSection({required this.details});
+
+  final String details;
+
+  @override
+  State<_TechnicalDetailsSection> createState() =>
+      _TechnicalDetailsSectionState();
+}
+
+class _TechnicalDetailsSectionState extends State<_TechnicalDetailsSection> {
+  bool _expanded = false;
+
+  Future<void> _copyDetails() async {
+    await Clipboard.setData(ClipboardData(text: widget.details));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('تم نسخ التفاصيل التقنية')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton.icon(
+          onPressed: () => setState(() => _expanded = !_expanded),
+          icon: Icon(
+            _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+            size: 18,
+          ),
+          label: Text(
+            _expanded ? 'إخفاء التفاصيل التقنية' : 'عرض التفاصيل التقنية',
+          ),
+        ),
+        if (_expanded) ...[
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxWidth: 420),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'تفاصيل الخطأ',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => unawaited(_copyDetails()),
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('نسخ'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: SingleChildScrollView(
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: SelectableText(
+                        widget.details,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

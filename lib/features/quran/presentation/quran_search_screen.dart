@@ -151,6 +151,7 @@ class _QuranSearchScreenState extends ConsumerState<QuranSearchScreen> {
                 : state.failure != null
                 ? WirdErrorView(
                     message: state.failure!.message,
+                    technicalDetails: formatTechnicalDetails(state.failure!),
                     onAction: () => ref
                         .read(quranSearchProvider.notifier)
                         .search(state.query),

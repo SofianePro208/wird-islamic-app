@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Converts downloaded King Fahd Complex Al-Muyassar JSON (from alquran.cloud ar.muyassar)
-into compact verified assets/data/tafsir_muyassar.json.gz matching quran_seed.json.gz 1:1.
+into compact verified assets/data/tafsir_muyassar.json matching quran_seed.json 1:1.
 """
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import pathlib
@@ -13,8 +12,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW_INPUT = pathlib.Path("/tmp/muyassar_test.json")
-QURAN_SEED_GZ = ROOT / "assets" / "data" / "quran_seed.json.gz"
-OUT_GZ = ROOT / "assets" / "data" / "tafsir_muyassar.json.gz"
+QURAN_SEED_JSON = ROOT / "assets" / "data" / "quran_seed.json"
+OUT_JSON = ROOT / "assets" / "data" / "tafsir_muyassar.json"
 
 
 def main() -> int:
@@ -22,8 +21,7 @@ def main() -> int:
         print(f"ERROR: Missing {RAW_INPUT}", file=sys.stderr)
         return 1
 
-    with gzip.open(QURAN_SEED_GZ, "rb") as gz:
-        quran_data = json.loads(gz.read().decode("utf-8"))
+    quran_data = json.loads(QURAN_SEED_JSON.read_text(encoding="utf-8"))
     expected_keys = {(int(a["s"]), int(a["a"])) for a in quran_data["ayahs"]}
     assert len(expected_keys) == 6236
 
@@ -60,12 +58,11 @@ def main() -> int:
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     digest = hashlib.sha256(encoded).hexdigest()
 
-    OUT_GZ.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(OUT_GZ, "wb", compresslevel=9) as gz:
-        gz.write(encoded)
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.write_bytes(encoded)
 
     print(f"OK: Al-Muyassar entries={len(entries)} (100% matched quran_seed)")
-    print(f"Raw JSON: {len(encoded):,} bytes | Gzipped: {OUT_GZ.stat().st_size:,} bytes")
+    print(f"Raw JSON: {len(encoded):,} bytes")
     print(f"SHA-256: {digest}")
     return 0
 

@@ -12,17 +12,19 @@ import '../domain/quran_entities.dart';
 import '../domain/quran_repository.dart';
 import 'quran_seed_parser.dart';
 
-/// Runs gzip decompression, JSON decoding, and Arabic normalization cleanly
+/// Runs UTF-8 JSON decoding (or gzip fallback) and Arabic normalization cleanly
 /// in a background isolate without capturing repository state.
 Future<ParsedQuranSeed> _parseInIsolate(Uint8List rawBytes) {
-  return Isolate.run(() => parseQuranSeedGzipBytes(rawBytes));
+  return Isolate.run(() => parseQuranSeedBytes(rawBytes));
 }
 
-/// Offline Drift + SQLite FTS5 implementation of [QuranRepository].
+/// Offline Drift + SQLite implementation of [QuranRepository].
 ///
 /// Seeds the complete Tanzil Uthmani v1.1 display text and Simple Clean search
 /// index inside a background [Isolate] plus a single atomic database transaction
-/// on first launch, guaranteeing zero UI freeze and fast subsequent opens.
+/// on first launch, then builds the best available search backend (`FTS5` ->
+/// `FTS4` -> indexed `LIKE` fallback) so seeding never fails on devices lacking
+/// optional SQLite virtual-table modules.
 final class DriftQuranRepository implements QuranRepository {
   DriftQuranRepository({required this._db, AssetBundle? assetBundle})
     : _assetBundle = assetBundle ?? rootBundle;
@@ -30,7 +32,7 @@ final class DriftQuranRepository implements QuranRepository {
   final AppDatabase _db;
   final AssetBundle _assetBundle;
 
-  static const String seedAssetPath = 'assets/data/quran_seed.json.gz';
+  static const String seedAssetPath = 'assets/data/quran_seed.json';
   Completer<Result<void>>? _seedingCompleter;
 
   @override
@@ -69,9 +71,11 @@ final class DriftQuranRepository implements QuranRepository {
       }
 
       final byteData = await _assetBundle.load(seedAssetPath);
-      final rawBytes = byteData.buffer.asUint8List(
-        byteData.offsetInBytes,
-        byteData.lengthInBytes,
+      final rawBytes = Uint8List.fromList(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
       );
 
       final parsed = await _parseInIsolate(rawBytes);
@@ -131,22 +135,22 @@ final class DriftQuranRepository implements QuranRepository {
             ),
           );
         });
-
-        // Atomically rebuild the external-content FTS5 index from normalized Simple Clean.
-        await _db.customStatement(
-          "INSERT INTO ayahs_fts(ayahs_fts) VALUES('rebuild');",
-        );
       });
+
+      // Build/rebuild outside the data transaction using FTS5 -> FTS4 -> LIKE fallback.
+      await _db.ensureQuranSearchIndex(rebuild: true);
 
       const ok = Success<void>(null);
       completer.complete(ok);
       return ok;
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      final topTrace = stackTrace.toString().split('\n').take(6).join('\n');
+      final cause = topTrace.isEmpty ? error : '$error\n$topTrace';
       final err = Err<void>(
         StorageFailure(
           code: 'quran_seed_failed',
           message: 'تعذّر تهيئة بيانات القرآن الكريم محلياً.',
-          cause: error,
+          cause: cause,
         ),
       );
       completer.complete(err);
@@ -407,76 +411,136 @@ final class DriftQuranRepository implements QuranRepository {
     }
   }
 
-  /// Builds a safe FTS5 MATCH expression over normalized Arabic tokens.
-  static String buildFtsQuery(String rawInput) {
+  /// Normalizes and extracts safe Arabic/numeric search tokens shared across
+  /// FTS5, FTS4, and indexed `LIKE` fallback search modes.
+  static List<String> extractNormalizedTokens(String rawInput) {
     final normalized = ArabicNormalizer.normalizeForSearch(rawInput);
     if (normalized.isEmpty) {
-      return '';
+      return const <String>[];
     }
     final cleaned = normalized
         .replaceAll(RegExp(r'[^\u0621-\u064A0-9\s]'), ' ')
         .trim();
     if (cleaned.isEmpty) {
-      return '';
+      return const <String>[];
     }
-    final tokens = cleaned
+    return cleaned
         .split(RegExp(r'\s+'))
         .where((token) => token.isNotEmpty)
-        .map((token) => '"$token"*');
-    return tokens.join(' ');
+        .toList(growable: false);
+  }
+
+  /// Builds a safe FTS5 MATCH expression over normalized Arabic tokens.
+  static String buildFtsQuery(String rawInput) {
+    final tokens = extractNormalizedTokens(rawInput);
+    return tokens.map((token) => '"$token"*').join(' ');
+  }
+
+  /// Builds a safe FTS4 MATCH expression over normalized Arabic tokens.
+  ///
+  /// Uses unquoted prefix tokens because older Android SQLite FTS4 builds can
+  /// reject quoted prefix syntax (`"word"*`).
+  static String buildFts4Query(String rawInput) {
+    final tokens = extractNormalizedTokens(rawInput);
+    return tokens.map((token) => '$token*').join(' ');
+  }
+
+  QuranSearchHit _mapSearchRow(QueryRow r) {
+    return QuranSearchHit(
+      surahId: r.read<int>('surah_id'),
+      surahNameAr: r.read<String>('name_ar'),
+      ayahNumber: r.read<int>('ayah_number'),
+      pageNumber: r.read<int>('page_number'),
+      juzNumber: r.read<int>('juz_number'),
+      textUthmani: r.read<String>('text_uthmani'),
+      textSimpleClean: r.read<String>('text_simple_clean'),
+    );
+  }
+
+  Future<List<QuranSearchHit>> _searchAyahsWithLike(List<String> tokens) async {
+    final whereClauses = List<String>.filled(
+      tokens.length,
+      'a.text_normalized LIKE ?',
+    ).join(' AND ');
+    final variables = tokens
+        .map((token) => Variable<String>('%$token%'))
+        .toList(growable: false);
+
+    final rows = await _db.customSelect('''
+      SELECT
+        a.surah_id,
+        s.name_ar,
+        a.ayah_number,
+        a.page_number,
+        a.juz_number,
+        a.text_uthmani,
+        a.text_simple_clean
+      FROM ayahs a
+      JOIN surahs s ON s.id = a.surah_id
+      WHERE $whereClauses
+      ORDER BY a.surah_id ASC, a.ayah_number ASC
+      LIMIT 120;
+      ''', variables: variables).get();
+
+    return rows.map(_mapSearchRow).toList(growable: false);
   }
 
   @override
   Future<Result<List<QuranSearchHit>>> searchAyahs(String query) async {
     try {
-      final ftsQuery = buildFtsQuery(query);
-      if (ftsQuery.isEmpty) {
+      final tokens = extractNormalizedTokens(query);
+      if (tokens.isEmpty) {
         return const Success<List<QuranSearchHit>>(<QuranSearchHit>[]);
       }
 
-      final rows = await _db
-          .customSelect(
-            '''
-        SELECT
-          a.surah_id,
-          s.name_ar,
-          a.ayah_number,
-          a.page_number,
-          a.juz_number,
-          a.text_uthmani,
-          a.text_simple_clean
-        FROM ayahs_fts f
-        JOIN ayahs a ON a.id = f.rowid
-        JOIN surahs s ON s.id = a.surah_id
-        WHERE ayahs_fts MATCH ?
-        ORDER BY a.surah_id ASC, a.ayah_number ASC
-        LIMIT 120;
-        ''',
-            variables: [Variable<String>(ftsQuery)],
-          )
-          .get();
+      final mode = _db.searchIndexMode;
+      if (mode == QuranSearchIndexMode.likeFallback) {
+        final hits = await _searchAyahsWithLike(tokens);
+        return Success<List<QuranSearchHit>>(hits);
+      }
 
-      final hits = rows
-          .map(
-            (r) => QuranSearchHit(
-              surahId: r.read<int>('surah_id'),
-              surahNameAr: r.read<String>('name_ar'),
-              ayahNumber: r.read<int>('ayah_number'),
-              pageNumber: r.read<int>('page_number'),
-              juzNumber: r.read<int>('juz_number'),
-              textUthmani: r.read<String>('text_uthmani'),
-              textSimpleClean: r.read<String>('text_simple_clean'),
-            ),
-          )
-          .toList(growable: false);
+      final ftsQuery = mode == QuranSearchIndexMode.fts5
+          ? buildFtsQuery(query)
+          : buildFts4Query(query);
 
-      return Success<List<QuranSearchHit>>(hits);
-    } on Object catch (error) {
+      try {
+        final rows = await _db
+            .customSelect(
+              '''
+          SELECT
+            a.surah_id,
+            s.name_ar,
+            a.ayah_number,
+            a.page_number,
+            a.juz_number,
+            a.text_uthmani,
+            a.text_simple_clean
+          FROM ayahs_fts f
+          JOIN ayahs a ON a.id = f.rowid
+          JOIN surahs s ON s.id = a.surah_id
+          WHERE ayahs_fts MATCH ?
+          ORDER BY a.surah_id ASC, a.ayah_number ASC
+          LIMIT 120;
+          ''',
+              variables: [Variable<String>(ftsQuery)],
+            )
+            .get();
+
+        final hits = rows.map(_mapSearchRow).toList(growable: false);
+        return Success<List<QuranSearchHit>>(hits);
+      } on Object {
+        // Degrade transparently to indexed LIKE search if virtual table fails.
+        _db.markSearchFallback();
+        final hits = await _searchAyahsWithLike(tokens);
+        return Success<List<QuranSearchHit>>(hits);
+      }
+    } on Object catch (error, stackTrace) {
+      final topTrace = stackTrace.toString().split('\n').take(6).join('\n');
       return Err<List<QuranSearchHit>>(
         StorageFailure(
           code: 'quran_search_failed',
           message: 'تعذّر تنفيذ البحث في الآيات حالياً.',
-          cause: error,
+          cause: topTrace.isEmpty ? error : '$error\n$topTrace',
         ),
       );
     }

@@ -103,11 +103,12 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
             ),
           ),
         ),
-        error: (error, _) => WirdErrorView(
+        error: (error, stackTrace) => WirdErrorView(
           message: error is Failure
               ? error.message
               : 'تعذّر تهيئة المصحف محلياً. يرجى إعادة المحاولة.',
-          onAction: () => ref.invalidate(quranSeedProvider),
+          technicalDetails: formatTechnicalDetails(error, stackTrace),
+          onAction: () => ref.read(quranSeedProvider.notifier).retry(),
         ),
         data: (_) {
           final surahsAsync = ref.watch(surahsProvider);

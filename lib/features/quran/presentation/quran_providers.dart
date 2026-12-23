@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/database/app_database.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/providers/core_providers.dart';
@@ -11,12 +12,111 @@ final quranRepositoryProvider = Provider<QuranRepository>((ref) {
   return DriftQuranRepository(db: ref.watch(appDatabaseProvider));
 });
 
-/// Ensures the official Tanzil v1.1 Quran & FTS5 index are seeded once in a
-/// background isolate before index/reader queries execute.
-final quranSeedProvider = FutureProvider<void>((ref) async {
-  final result = await ref.watch(quranRepositoryProvider).ensureSeeded();
-  result.when(success: (_) {}, failure: (failure) => throw failure);
-});
+/// Returns true when [cause] looks like a SQLite corruption, schema, lock,
+/// or incomplete database file error that can be fixed by recreating the DB.
+bool isRecoverableDatabaseError(Object? cause) {
+  if (cause == null) {
+    return false;
+  }
+  final text = cause.toString().toLowerCase();
+  const indicators = <String>[
+    'sqlite',
+    'database',
+    'notadb',
+    'corrupt',
+    'malformed',
+    'disk i/o',
+    'readonly',
+    'locked',
+    'busy',
+    'no such table',
+    'no such module',
+    'no such column',
+    'unable to open',
+    'constraint',
+  ];
+  return indicators.any(text.contains);
+}
+
+/// Ensures the official Tanzil v1.1 Quran and best available search index
+/// (`FTS5` -> `FTS4` -> indexed `LIKE`) are seeded once in a background isolate.
+///
+/// If initialization hits a corrupted or incomplete on-device SQLite file,
+/// automatically closes and deletes the broken database file once so retry
+/// succeeds cleanly without getting stuck on a locked/corrupt file.
+final class QuranSeedNotifier extends AsyncNotifier<void> {
+  bool _autoResetAttempted = false;
+
+  @override
+  Future<void> build() async {
+    final result = await ref.watch(quranRepositoryProvider).ensureSeeded();
+    if (result.isSuccess) {
+      return;
+    }
+
+    final failure = result.failureOrNull!;
+    final db = ref.read(appDatabaseProvider);
+    if (!_autoResetAttempted &&
+        db.usesLocalFile &&
+        isRecoverableDatabaseError(failure.cause)) {
+      _autoResetAttempted = true;
+      await _closeAndDeleteLocalDb(db);
+      if (!ref.mounted) {
+        throw failure;
+      }
+      ref.invalidate(appDatabaseProvider);
+      final retryResult = await ref
+          .read(quranRepositoryProvider)
+          .ensureSeeded();
+      retryResult.when(
+        success: (_) {},
+        failure: (retryFailure) => throw retryFailure,
+      );
+      return;
+    }
+
+    throw failure;
+  }
+
+  Future<void> _closeAndDeleteLocalDb(AppDatabase db) async {
+    try {
+      await db.close();
+    } on Object {
+      // Proceed to remove broken database files even if close() throws.
+    }
+    try {
+      await AppDatabase.deleteLocalDatabaseFiles();
+    } on Object {
+      // Let the fresh retry surface any filesystem error clearly.
+    }
+  }
+
+  /// Retries Quran seeding, resetting the local DB file first if the previous
+  /// attempt failed due to a recoverable SQLite/file error.
+  Future<void> retry() async {
+    final previousError = state.error;
+    final db = ref.read(appDatabaseProvider);
+    final shouldReset =
+        db.usesLocalFile &&
+        previousError is Failure &&
+        isRecoverableDatabaseError(previousError.cause);
+
+    state = const AsyncLoading<void>();
+    if (shouldReset) {
+      await _closeAndDeleteLocalDb(db);
+      if (!ref.mounted) {
+        return;
+      }
+      ref.invalidate(appDatabaseProvider);
+      return;
+    }
+    ref.invalidateSelf();
+  }
+}
+
+final quranSeedProvider = AsyncNotifierProvider<QuranSeedNotifier, void>(
+  QuranSeedNotifier.new,
+);
 
 final surahsProvider = FutureProvider<List<SurahInfo>>((ref) async {
   await ref.watch(quranSeedProvider.future);

@@ -17,7 +17,7 @@ import 'tafsir_seed_parser.dart';
 
 /// Top-level isolate runner keeping repository state out of `Isolate.run`.
 Future<List<ParsedTafsirRow>> _parseTafsirInIsolate(Uint8List rawBytes) {
-  return Isolate.run(() => parseTafsirSeedGzipBytes(rawBytes));
+  return Isolate.run(() => parseTafsirSeedBytes(rawBytes));
 }
 
 /// Drift-backed offline-first repository serving bundled Al-Muyassar (6,236
@@ -33,7 +33,7 @@ final class DriftTafsirRepository implements TafsirRepository {
   final DioClient _dioClient;
   final AssetBundle _assetBundle;
 
-  static const String muyassarAssetPath = 'assets/data/tafsir_muyassar.json.gz';
+  static const String muyassarAssetPath = 'assets/data/tafsir_muyassar.json';
   Completer<Result<void>>? _seedingCompleter;
 
   @override
@@ -55,9 +55,11 @@ final class DriftTafsirRepository implements TafsirRepository {
       }
 
       final byteData = await _assetBundle.load(muyassarAssetPath);
-      final rawBytes = byteData.buffer.asUint8List(
-        byteData.offsetInBytes,
-        byteData.lengthInBytes,
+      final rawBytes = Uint8List.fromList(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
       );
       final parsed = await _parseTafsirInIsolate(rawBytes);
       if (parsed.length != QuranConstants.totalAyahs) {

@@ -144,7 +144,7 @@ class _TafsirBottomSheet extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: 32),
                       child: Center(child: CircularProgressIndicator()),
                     ),
-                    error: (error, _) {
+                    error: (error, stackTrace) {
                       final message = error is Failure
                           ? error.message
                           : 'تعذّر تحميل التفسير حالياً.';
@@ -152,6 +152,10 @@ class _TafsirBottomSheet extends ConsumerWidget {
                         icon: Icons.menu_book_outlined,
                         title: 'التفسير غير متوفر محلياً',
                         message: message,
+                        technicalDetails: formatTechnicalDetails(
+                          error,
+                          stackTrace,
+                        ),
                         actionLabel: 'فتح إدارة التفاسير',
                         onAction: () {
                           Navigator.of(context).pop();

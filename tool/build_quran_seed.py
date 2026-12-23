@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deterministic builder converting official Tanzil v1.1 raw files into
-assets/data/quran_seed.json.gz for 100% offline SQLite/FTS5 seeding in Wird.
+assets/data/quran_seed.json for 100% offline SQLite seeding in Wird.
 
 Requires:
   - tool/tanzil_raw/quran-data.xml
@@ -10,7 +10,6 @@ Requires:
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import pathlib
@@ -19,7 +18,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "tool" / "tanzil_raw"
-OUT_GZ = ROOT / "assets" / "data" / "quran_seed.json.gz"
+OUT_JSON = ROOT / "assets" / "data" / "quran_seed.json"
 OUT_LICENSE = ROOT / "assets" / "data" / "TANZIL_LICENSE.txt"
 
 UTHMANI_BASMALAH_PREFIXES = (
@@ -193,14 +192,13 @@ def main() -> int:
     raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     digest = hashlib.sha256(raw_json).hexdigest()
 
-    OUT_GZ.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(OUT_GZ, "wb", compresslevel=9) as gz:
-        gz.write(raw_json)
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.write_bytes(raw_json)
 
     OUT_LICENSE.write_text("\n".join(comments) + "\n", encoding="utf-8")
 
     print(f"OK: surahs={len(surahs)}, ayahs={len(ayahs)}, pages=604, juz=30, hizbs=60, sajdahs=15")
-    print(f"Raw JSON: {len(raw_json):,} bytes | Gzipped: {OUT_GZ.stat().st_size:,} bytes")
+    print(f"Raw JSON: {len(raw_json):,} bytes")
     print(f"SHA-256 (uncompressed JSON): {digest}")
     return 0
 

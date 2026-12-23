@@ -307,8 +307,9 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
           final pageAsync = ref.watch(mushafPageProvider(pageNumber));
           return pageAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => WirdErrorView(
+            error: (error, stackTrace) => WirdErrorView(
               message: 'تعذّر تحميل صفحة $pageNumber.',
+              technicalDetails: formatTechnicalDetails(error, stackTrace),
               onAction: () => ref.invalidate(mushafPageProvider(pageNumber)),
             ),
             data: (data) => readingMode == QuranReadingMode.mushafPage
