@@ -7,7 +7,9 @@ import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
 import '../../features/quran/presentation/mushaf_reader_screen.dart';
+import '../../features/quran/presentation/quran_downloads_screen.dart';
 import '../../features/quran/presentation/quran_hub_screen.dart';
+import '../../features/quran/presentation/quran_player_screen.dart';
 import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -19,6 +21,8 @@ abstract final class AppRoutes {
   static const String quran = '/quran';
   static const String quranRead = '/quran/read';
   static const String quranSearch = '/quran/search';
+  static const String quranPlayer = '/quran/player';
+  static const String quranDownloads = '/quran/downloads';
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
@@ -85,6 +89,18 @@ GoRouter createAppRouter() {
                     name: 'quranSearch',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const QuranSearchScreen(),
+                  ),
+                  GoRoute(
+                    path: 'player',
+                    name: 'quranPlayer',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const QuranPlayerScreen(),
+                  ),
+                  GoRoute(
+                    path: 'downloads',
+                    name: 'quranDownloads',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const QuranDownloadsScreen(),
                   ),
                 ],
               ),

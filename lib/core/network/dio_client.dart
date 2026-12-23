@@ -8,7 +8,7 @@ import '../errors/failures.dart';
 
 /// Configured HTTP client with explicit timeouts, bounded retries for transient
 /// idempotent GET failures, and conversion of [DioException] to [Failure].
-final class DioClient {
+class DioClient {
   DioClient({required this._connectivity, Dio? dio})
     : _dio =
           dio ??

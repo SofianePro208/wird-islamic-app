@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:wird/app/app.dart';
@@ -13,9 +14,15 @@ import 'package:wird/core/providers/core_providers.dart';
 import 'package:wird/features/prayer_times/domain/prayer_entities.dart';
 import 'package:wird/features/prayer_times/domain/prayer_repositories.dart';
 import 'package:wird/features/prayer_times/presentation/prayer_providers.dart';
+import 'package:wird/features/quran/data/quran_audio_handler.dart';
+import 'package:wird/features/quran/domain/audio_entities.dart';
 import 'package:wird/features/quran/domain/quran_entities.dart';
 import 'package:wird/features/quran/domain/quran_repository.dart';
+import 'package:wird/features/quran/domain/tafsir_entities.dart';
 import 'package:wird/features/quran/presentation/quran_providers.dart';
+import 'package:wird/features/quran/presentation/tafsir_audio_providers.dart';
+
+class _MockQuranAudioHandler extends Mock implements QuranAudioHandler {}
 
 class _FakeNotificationService implements AdhanNotificationService {
   @override
@@ -218,12 +225,42 @@ Future<void> _pumpWirdApp(
     tester.view.resetDevicePixelRatio();
   });
 
+  final mockAudio = _MockQuranAudioHandler();
+  when(() => mockAudio.snapshot).thenReturn(const QuranAudioSnapshot());
+  when(() => mockAudio.snapshotStream)
+      .thenAnswer((_) => const Stream<QuranAudioSnapshot>.empty());
+  when(() => mockAudio.dispose()).thenAnswer((_) async {});
+
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         appDatabaseProvider.overrideWithValue(db),
         quranRepositoryProvider.overrideWithValue(_FakeQuranRepository()),
+        quranAudioHandlerProvider.overrideWithValue(mockAudio),
+        audioSnapshotProvider.overrideWith(
+          (ref) => Stream<QuranAudioSnapshot>.value(const QuranAudioSnapshot()),
+        ),
+        tafsirStatusesProvider.overrideWith(
+          (ref) async => const [
+            TafsirEditionStatus(
+              edition: TafsirEdition.muyassar,
+              cachedAyahCount: QuranConstants.totalAyahs,
+              isComplete: true,
+            ),
+            TafsirEditionStatus(
+              edition: TafsirEdition.saadi,
+              cachedAyahCount: 0,
+              isComplete: false,
+            ),
+            TafsirEditionStatus(
+              edition: TafsirEdition.ibnKathir,
+              cachedAyahCount: 0,
+              isComplete: false,
+            ),
+          ],
+        ),
+        downloadedSurahsProvider.overrideWith((ref) async => const []),
         isOnlineProvider.overrideWith((ref) => Stream<bool>.value(false)),
         clockProvider.overrideWith(
           (ref) => Stream<DateTime>.value(DateTime.utc(2026, 12, 23, 10)),
@@ -400,6 +437,35 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'Quran player shows Hafs/Warsh reciters and downloads shows Tafsirs',
+    (tester) async {
+      await _pumpWirdApp(tester);
+
+      await tester.tap(find.text('القرآن'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('مشغل التلاوة'));
+      await tester.pumpAndSettle();
+      expect(find.text('مشغل التلاوة'), findsOneWidget);
+      expect(find.text('محمود خليل الحصري'), findsAtLeastNWidgets(1));
+
+      await tester.scrollUntilVisible(find.text('القارئ ياسين الجزائري'), 300);
+      expect(find.text('القارئ ياسين الجزائري'), findsOneWidget);
+      expect(find.text('عمر القزابري'), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('التفاسير والتنزيلات'));
+      await tester.pumpAndSettle();
+      expect(find.text('التفسير الميسّر'), findsOneWidget);
+      expect(find.text('مدمج Offline'), findsOneWidget);
+      expect(find.text('تفسير السعدي'), findsOneWidget);
+      expect(find.text('تفسير ابن كثير'), findsOneWidget);
     },
   );
 }

@@ -63,6 +63,16 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
         title: const Text('القرآن الكريم'),
         actions: [
           IconButton(
+            tooltip: 'مشغل التلاوة',
+            onPressed: () => context.push(AppRoutes.quranPlayer),
+            icon: const Icon(Icons.headphones_rounded),
+          ),
+          IconButton(
+            tooltip: 'التفاسير والتنزيلات',
+            onPressed: () => context.push(AppRoutes.quranDownloads),
+            icon: const Icon(Icons.download_for_offline_outlined),
+          ),
+          IconButton(
             tooltip: 'البحث في الآيات',
             onPressed: () => context.push(AppRoutes.quranSearch),
             icon: const Icon(Icons.search_rounded),

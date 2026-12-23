@@ -3,15 +3,21 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../domain/audio_entities.dart';
 import '../domain/quran_entities.dart';
+import 'quran_mini_player.dart';
 import 'quran_providers.dart';
+import 'tafsir_audio_providers.dart';
+import 'tafsir_sheet.dart';
 
 /// Full 604-page Arabic RTL Mushaf reader supporting both flowing page view
 /// and zoomed scrollable ayah list, color-coded bookmarks, and auto-saved progress.
@@ -129,9 +135,30 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) =>
-          _AyahActionSheet(ayah: ayah, existingBookmark: existingBookmark),
+      builder: (_) => _AyahActionSheet(
+        ayah: ayah,
+        existingBookmark: existingBookmark,
+        onOpenTafsir: () {
+          Navigator.of(context).pop();
+          if (mounted) {
+            unawaited(showTafsirSheet(context, ayah));
+          }
+        },
+      ),
     );
+  }
+
+  Future<void> _syncPageForPlayingAyah(int surahId, int ayahNumber) async {
+    final res = await ref.read(quranRepositoryProvider).getSurahAyahs(surahId);
+    if (!mounted) {
+      return;
+    }
+    final match = res.valueOrNull
+        ?.where((a) => a.ayahNumber == ayahNumber)
+        .firstOrNull;
+    if (match != null && match.pageNumber != _currentPage) {
+      _jumpToPage(match.pageNumber);
+    }
   }
 
   @override
@@ -146,6 +173,35 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
     final bookmarkMap = <String, QuranBookmark>{
       for (final b in bookmarks) '${b.surahId}:${b.ayahNumber}': b,
     };
+
+    final audioSnapshot = ref.watch(audioSnapshotProvider).asData?.value;
+    ref.listen<AsyncValue<QuranAudioSnapshot>>(audioSnapshotProvider, (
+      prev,
+      next,
+    ) {
+      final snap = next.asData?.value;
+      final prevSnap = prev?.asData?.value;
+      if (snap != null &&
+          snap.isActive &&
+          snap.isAyahByAyah &&
+          (snap.surahId != prevSnap?.surahId ||
+              snap.ayahNumber != prevSnap?.ayahNumber)) {
+        unawaited(_syncPageForPlayingAyah(snap.surahId, snap.ayahNumber));
+      }
+    });
+
+    final effectiveHighlightSurah =
+        (audioSnapshot != null &&
+            audioSnapshot.isActive &&
+            audioSnapshot.isAyahByAyah)
+        ? audioSnapshot.surahId
+        : _highlightSurah;
+    final effectiveHighlightAyah =
+        (audioSnapshot != null &&
+            audioSnapshot.isActive &&
+            audioSnapshot.isAyahByAyah)
+        ? audioSnapshot.ayahNumber
+        : _highlightAyah;
 
     final pageBg = paperStyle == QuranPaperStyle.themeDefault
         ? ext.mushafSurface
@@ -205,6 +261,11 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'مشغل التلاوة الصوتية',
+            onPressed: () => context.push(AppRoutes.quranPlayer),
+            icon: const Icon(Icons.headphones_rounded),
+          ),
+          IconButton(
             tooltip: readingMode == QuranReadingMode.mushafPage
                 ? 'التبديل إلى قائمة الآيات'
                 : 'التبديل إلى صفحات المصحف',
@@ -256,8 +317,8 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
                     quranFontScale: prefs.quranFontScale,
                     textColor: pageText,
                     bookmarkMap: bookmarkMap,
-                    highlightSurah: _highlightSurah,
-                    highlightAyah: _highlightAyah,
+                    highlightSurah: effectiveHighlightSurah,
+                    highlightAyah: effectiveHighlightAyah,
                     useArabicDigits: useArabicDigits,
                     onAyahTap: (ayah) => _showAyahActions(
                       ayah,
@@ -269,8 +330,8 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
                     quranFontScale: prefs.quranFontScale,
                     textColor: pageText,
                     bookmarkMap: bookmarkMap,
-                    highlightSurah: _highlightSurah,
-                    highlightAyah: _highlightAyah,
+                    highlightSurah: effectiveHighlightSurah,
+                    highlightAyah: effectiveHighlightAyah,
                     useArabicDigits: useArabicDigits,
                     onAyahTap: (ayah) => _showAyahActions(
                       ayah,
@@ -281,42 +342,48 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen> {
         },
       ),
       bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: pageBg,
-            border: Border(
-              top: BorderSide(color: pageText.withValues(alpha: 0.1)),
-            ),
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'الصفحة السابقة',
-                onPressed: _currentPage > 1
-                    ? () => _jumpToPage(_currentPage - 1)
-                    : null,
-                icon: Icon(Icons.chevron_left_rounded, color: pageText),
-              ),
-              Expanded(
-                child: Text(
-                  'صفحة $pageNumLabel / $totalPagesLabel',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: pageText.withValues(alpha: 0.8),
-                    fontWeight: FontWeight.w600,
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const QuranMiniPlayer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: pageBg,
+                border: Border(
+                  top: BorderSide(color: pageText.withValues(alpha: 0.1)),
                 ),
               ),
-              IconButton(
-                tooltip: 'الصفحة التالية',
-                onPressed: _currentPage < QuranConstants.totalPages
-                    ? () => _jumpToPage(_currentPage + 1)
-                    : null,
-                icon: Icon(Icons.chevron_right_rounded, color: pageText),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'الصفحة السابقة',
+                    onPressed: _currentPage > 1
+                        ? () => _jumpToPage(_currentPage - 1)
+                        : null,
+                    icon: Icon(Icons.chevron_left_rounded, color: pageText),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'صفحة $pageNumLabel / $totalPagesLabel',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: pageText.withValues(alpha: 0.8),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'الصفحة التالية',
+                    onPressed: _currentPage < QuranConstants.totalPages
+                        ? () => _jumpToPage(_currentPage + 1)
+                        : null,
+                    icon: Icon(Icons.chevron_right_rounded, color: pageText),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -689,10 +756,15 @@ class _SurahHeaderFrame extends StatelessWidget {
 }
 
 class _AyahActionSheet extends ConsumerStatefulWidget {
-  const _AyahActionSheet({required this.ayah, required this.existingBookmark});
+  const _AyahActionSheet({
+    required this.ayah,
+    required this.existingBookmark,
+    required this.onOpenTafsir,
+  });
 
   final AyahEntry ayah;
   final QuranBookmark? existingBookmark;
+  final VoidCallback onOpenTafsir;
 
   @override
   ConsumerState<_AyahActionSheet> createState() => _AyahActionSheetState();
@@ -751,10 +823,56 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
               ),
             ),
             const Divider(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: widget.onOpenTafsir,
+                    icon: const Icon(Icons.menu_book_outlined, size: 18),
+                    label: const Text('عرض التفسير'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      final reciter = QuranReciter.byId(
+                        ref.read(selectedReciterIdProvider),
+                      );
+                      final surahs =
+                          ref.read(surahsProvider).asData?.value ?? const [];
+                      final totalAyahs =
+                          surahs
+                              .where((s) => s.id == ayah.surahId)
+                              .map((s) => s.ayahCount)
+                              .firstOrNull ??
+                          ayah.ayahNumber;
+                      unawaited(
+                        ref
+                            .read(quranAudioHandlerProvider)
+                            .playSurah(
+                              reciter: reciter,
+                              surahId: ayah.surahId,
+                              surahNameAr: ayah.surahNameAr,
+                              totalAyahs: totalAyahs,
+                              startAyah: ayah.ayahNumber,
+                            ),
+                      );
+                      Navigator.of(context).pop();
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    label: const Text('استماع'),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
             Text('لون العلامة المرجعية', style: theme.textTheme.titleSmall),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
               children: BookmarkColorOption.values.map((option) {
                 final isSelected = option.argb == _selectedColor;
                 return ChoiceChip(
