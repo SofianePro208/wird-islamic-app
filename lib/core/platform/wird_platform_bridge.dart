@@ -1,0 +1,159 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
+
+import '../../../features/hijri_calendar/domain/hijri_calendar_service.dart';
+import '../../../features/prayer_times/domain/prayer_calculator.dart';
+import '../../../features/prayer_times/domain/prayer_entities.dart';
+import '../utils/arabic_normalizer.dart';
+
+/// Safe MethodChannel bridge connecting Flutter with Wird's native Android
+/// home-screen widgets, deep-link launch intents, and `res/raw/` audio preview.
+final class WirdPlatformBridge {
+  WirdPlatformBridge({MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel(channelName);
+
+  static const String channelName = 'com.wird.wird/platform';
+  final MethodChannel _channel;
+
+  void setDeepLinkHandler(void Function(String route) onRoute) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onOpenRoute') {
+        final route = call.arguments;
+        if (route is String && route.startsWith('/')) {
+          onRoute(route);
+        }
+      }
+    });
+  }
+
+  Future<String?> takeLaunchRoute() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    try {
+      final route = await _channel.invokeMethod<String>('takeLaunchRoute');
+      if (route != null && route.startsWith('/')) {
+        return route;
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<bool> playAdhanPreview(String rawResourceName) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'playAdhanPreview',
+        <String, String>{'resource': rawResourceName},
+      );
+      return ok ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> stopAdhanPreview() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('stopAdhanPreview');
+    } on Object {
+      // Ignore on unsupported platforms or test bindings.
+    }
+  }
+
+  /// Pushes a 7-day prayer + Hijri snapshot to Android SharedPreferences so
+  /// home-screen widgets stay autonomous across prayer transitions and reboots.
+  Future<void> updateHomeWidgets({
+    required List<DailyPrayerSchedule> schedules,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        schedules.isEmpty) {
+      return;
+    }
+    try {
+      final payload = buildWidgetSnapshot(
+        schedules: schedules,
+        hijriOffsetDays: hijriOffsetDays,
+        useArabicDigits: useArabicDigits,
+      );
+      await _channel.invokeMethod<void>('updateHomeWidgets', payload);
+    } on Object {
+      // Ignore gracefully in tests or when no native widget host is attached.
+    }
+  }
+
+  /// Pure snapshot serializer shared between runtime pushes and unit tests.
+  static Map<String, Object> buildWidgetSnapshot({
+    required List<DailyPrayerSchedule> schedules,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) {
+    final city = schedules.first.location.cityNameAr;
+    final dayEntries = <Map<String, Object>>[];
+    const obligatory = <PrayerType>[
+      PrayerType.fajr,
+      PrayerType.dhuhr,
+      PrayerType.asr,
+      PrayerType.maghrib,
+      PrayerType.isha,
+    ];
+
+    for (final day in schedules) {
+      final hijri = HijriCalendarService.toHijriWithOffset(
+        day.date,
+        offsetDays: hijriOffsetDays,
+      );
+      final hijriAr = HijriCalendarService.formatHijriDate(
+        hijri,
+        useArabicDigits: useArabicDigits,
+      );
+      final rawGreg = DateFormat('EEEE d MMMM yyyy', 'ar').format(day.date);
+      final gregAr = useArabicDigits
+          ? ArabicNormalizer.toArabicDigits(rawGreg)
+          : rawGreg;
+      final dateKey =
+          '${day.date.year.toString().padLeft(4, '0')}-${day.date.month.toString().padLeft(2, '0')}-${day.date.day.toString().padLeft(2, '0')}';
+
+      final prayersJson = <Map<String, Object>>[
+        for (final p in obligatory)
+          <String, Object>{
+            'key': p.name,
+            'labelAr': p.labelAr,
+            'timeMs': day.timeOf(p).toUtc().millisecondsSinceEpoch,
+            'timeText': PrayerCalculator.formatTime24(
+              day.timeOf(p),
+              useArabicDigits: useArabicDigits,
+            ),
+          },
+      ];
+
+      dayEntries.add(<String, Object>{
+        'dateKey': dateKey,
+        'hijriAr': hijriAr,
+        'gregorianAr': gregAr,
+        'prayers': prayersJson,
+        'tomorrowFajrMs': day.tomorrowFajr.toUtc().millisecondsSinceEpoch,
+        'tomorrowFajrText': PrayerCalculator.formatTime24(
+          day.tomorrowFajr,
+          useArabicDigits: useArabicDigits,
+        ),
+      });
+    }
+
+    return <String, Object>{
+      'cityNameAr': city,
+      'useArabicDigits': useArabicDigits,
+      'days': dayEntries,
+    };
+  }
+}

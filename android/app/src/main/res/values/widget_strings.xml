@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wird_widget_compact_label">وِرد — الصلاة القادمة</string>
+    <string name="wird_widget_compact_desc">يعرض الصلاة القادمة ووقتها والعداد التنازلي والمدينة الحالية.</string>
+    <string name="wird_widget_expanded_label">وِرد — مواقيت اليوم والتاريخ</string>
+    <string name="wird_widget_expanded_desc">يعرض التاريخ الهجري والميلادي والصلاة القادمة وجدول الصلوات الخمس.</string>
+</resources>

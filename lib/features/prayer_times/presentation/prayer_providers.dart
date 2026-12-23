@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/errors/failures.dart';
+import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
 import '../data/adhan_notification_service_impl.dart';
@@ -43,6 +44,10 @@ final adhanNotificationServiceProvider = Provider<AdhanNotificationService>((
   ref,
 ) {
   return LocalAdhanNotificationService();
+});
+
+final wirdPlatformBridgeProvider = Provider<WirdPlatformBridge>((ref) {
+  return WirdPlatformBridge();
 });
 
 /// Overridable clock stream ticking every second for accurate live countdowns
@@ -107,7 +112,8 @@ final class PrayerTimesState {
 }
 
 /// Manages prayer settings, GPS lookups, manual city selection, midnight
-/// schedule rollover, and rolling 7-day Adhan notification rescheduling.
+/// schedule rollover, home-screen widget sync, and rolling 7-day Adhan +
+/// smart Islamic reminder scheduling.
 final class PrayerTimesController extends Notifier<PrayerTimesState> {
   static const int _rollingScheduleDays = 7;
 
@@ -120,6 +126,7 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
           method: p.calculationMethod,
           madhab: p.madhab,
           useArabicDigits: p.useArabicDigits,
+          hijriOffsetDays: p.hijriOffsetDays,
         ),
       ),
     );
@@ -139,14 +146,16 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
       ramadanUmmAlQuraPlus30: settings.ramadanUmmAlQuraPlus30,
     );
 
-    // Refresh permission snapshot and schedule upcoming prayers without blocking first frame.
+    // Refresh permissions, notifications, reminders, and home-screen widgets
+    // without blocking the first frame.
     unawaited(
       Future<void>.microtask(
-        () => _syncNotifications(
+        () => _syncNotificationsAndWidgets(
           settings: settings,
           method: prefs.method,
           madhab: prefs.madhab,
           useArabicDigits: prefs.useArabicDigits,
+          hijriOffsetDays: prefs.hijriOffsetDays,
         ),
       ),
     );
@@ -202,11 +211,12 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
         schedule: _buildSchedule(settings: state.settings, referenceNow: now),
       );
       unawaited(
-        _syncNotifications(
+        _syncNotificationsAndWidgets(
           settings: state.settings,
           method: prefs.calculationMethod,
           madhab: prefs.madhab,
           useArabicDigits: prefs.useArabicDigits,
+          hijriOffsetDays: prefs.hijriOffsetDays,
           now: now,
         ),
       );
@@ -225,11 +235,12 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
           schedule: _buildSchedule(settings: saved, referenceNow: now),
           clearLocationFailure: true,
         );
-        await _syncNotifications(
+        await _syncNotificationsAndWidgets(
           settings: saved,
           method: prefs.calculationMethod,
           madhab: prefs.madhab,
           useArabicDigits: prefs.useArabicDigits,
+          hijriOffsetDays: prefs.hijriOffsetDays,
           now: now,
         );
         return null;
@@ -238,14 +249,16 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
     );
   }
 
-  Future<void> _syncNotifications({
+  Future<void> _syncNotificationsAndWidgets({
     required PrayerSettings settings,
     required CalculationMethodId method,
     required MadhabPreference madhab,
     required bool useArabicDigits,
+    required int hijriOffsetDays,
     DateTime? now,
   }) async {
     final service = ref.read(adhanNotificationServiceProvider);
+    final bridge = ref.read(wirdPlatformBridgeProvider);
     final status = await service.getPermissionStatus();
     if (!ref.mounted) {
       return;
@@ -267,11 +280,20 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
       ramadanUmmAlQuraPlus30: settings.ramadanUmmAlQuraPlus30,
     );
 
+    unawaited(
+      bridge.updateHomeWidgets(
+        schedules: rolling,
+        hijriOffsetDays: hijriOffsetDays,
+        useArabicDigits: useArabicDigits,
+      ),
+    );
+
     final result = await service.scheduleRollingPrayers(
       schedules: rolling,
       settings: settings,
       now: referenceNow,
       useArabicDigits: useArabicDigits,
+      hijriOffsetDays: hijriOffsetDays,
     );
     if (!ref.mounted) {
       return;
@@ -371,11 +393,44 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
     );
   }
 
+  Future<Failure?> setAdhanSound(AdhanSoundOption sound) {
+    return _persistAndUpdate(state.settings.copyWith(adhanSound: sound));
+  }
+
+  Future<Failure?> setIqamahEnabled({required bool enabled}) {
+    return _persistAndUpdate(state.settings.copyWith(iqamahEnabled: enabled));
+  }
+
+  Future<Failure?> setIqamahDelayMinutes(int minutes) {
+    return _persistAndUpdate(
+      state.settings.copyWith(iqamahDelayMinutes: minutes),
+    );
+  }
+
+  Future<Failure?> updateSmartReminders(SmartRemindersSettings reminders) {
+    return _persistAndUpdate(
+      state.settings.copyWith(smartReminders: reminders),
+    );
+  }
+
   Future<Failure?> setRamadanUmmAlQuraPlus30({required bool enabled}) {
     return _persistAndUpdate(
       state.settings.copyWith(ramadanUmmAlQuraPlus30: enabled),
     );
   }
+
+  Future<bool> previewAdhanSound(AdhanSoundOption sound) async {
+    final bridge = ref.read(wirdPlatformBridgeProvider);
+    final raw = sound.rawResource;
+    if (raw == null) {
+      await bridge.stopAdhanPreview();
+      return false;
+    }
+    return bridge.playAdhanPreview(raw);
+  }
+
+  Future<void> stopAdhanPreview() =>
+      ref.read(wirdPlatformBridgeProvider).stopAdhanPreview();
 
   Future<Failure?> requestNotificationPermissions() async {
     final service = ref.read(adhanNotificationServiceProvider);
@@ -391,11 +446,12 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
           notificationStatus: status,
           clearNotificationFailure: true,
         );
-        await _syncNotifications(
+        await _syncNotificationsAndWidgets(
           settings: state.settings,
           method: prefs.calculationMethod,
           madhab: prefs.madhab,
           useArabicDigits: prefs.useArabicDigits,
+          hijriOffsetDays: prefs.hijriOffsetDays,
         );
         return null;
       },
@@ -406,10 +462,10 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
     );
   }
 
-  Future<Failure?> sendTestNotification() async {
+  Future<Failure?> sendTestNotification({AdhanSoundOption? sound}) async {
     final result = await ref
         .read(adhanNotificationServiceProvider)
-        .sendTestNotification();
+        .sendTestNotification(sound: sound ?? state.settings.adhanSound);
     return result.failureOrNull;
   }
 

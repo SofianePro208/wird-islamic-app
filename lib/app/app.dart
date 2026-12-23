@@ -1,14 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/providers/core_providers.dart';
+import '../features/prayer_times/presentation/prayer_providers.dart';
 import 'router/app_router.dart';
 import 'theme/wird_theme.dart';
 
 /// Root widget configuring full Arabic RTL localization, dynamic UI font
-/// scaling, Light/Dark theming, and declarative routing.
+/// scaling, Light/Dark theming, deep-link routing, and declarative navigation.
 class WirdApp extends ConsumerStatefulWidget {
   const WirdApp({super.key});
 
@@ -23,6 +26,52 @@ class _WirdAppState extends ConsumerState<WirdApp> {
   void initState() {
     super.initState();
     _router = createAppRouter();
+    final bridge = ref.read(wirdPlatformBridgeProvider);
+    final notifications = ref.read(adhanNotificationServiceProvider);
+    bridge.setDeepLinkHandler(_openDeepLink);
+    notifications.setNotificationTapHandler(_openDeepLink);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeInitialRoute());
+    });
+  }
+
+  Future<void> _consumeInitialRoute() async {
+    final bridgeRoute = await ref
+        .read(wirdPlatformBridgeProvider)
+        .takeLaunchRoute();
+    if (!mounted) {
+      return;
+    }
+    if (bridgeRoute != null) {
+      _openDeepLink(bridgeRoute);
+      return;
+    }
+    final notifRoute = await ref
+        .read(adhanNotificationServiceProvider)
+        .takeLaunchRoute();
+    if (!mounted || notifRoute == null) {
+      return;
+    }
+    _openDeepLink(notifRoute);
+  }
+
+  void _openDeepLink(String route) {
+    if (!mounted || !route.startsWith('/')) {
+      return;
+    }
+    const tabRoots = <String>{
+      AppRoutes.home,
+      AppRoutes.quran,
+      AppRoutes.prayerTimes,
+      AppRoutes.adhkar,
+      AppRoutes.settings,
+    };
+    if (tabRoots.contains(route)) {
+      _router.go(route);
+    } else {
+      unawaited(_router.push(route));
+    }
   }
 
   @override

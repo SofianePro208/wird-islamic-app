@@ -11,6 +11,9 @@
 -keep class io.flutter.view.** { *; }
 -keep class io.flutter.embedding.** { *; }
 -keep class com.wird.wird.** { *; }
+-keep public class * extends android.appwidget.AppWidgetProvider { *; }
+-keep public class * extends android.content.BroadcastReceiver { *; }
+-keep class android.widget.Chronometer { *; }
 
 # audio_service & just_audio (background playback, media notifications, MediaButtonReceiver)
 -keep class com.ryanheise.audioservice.** { *; }

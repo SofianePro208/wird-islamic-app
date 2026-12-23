@@ -7,31 +7,80 @@ import '../../../core/errors/result.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import '../domain/prayer_repositories.dart';
+import '../domain/smart_reminders_planner.dart';
 
 /// Local offline notification scheduler backed by `flutter_local_notifications`.
 ///
-/// Schedules a rolling 7-day window of upcoming prayers and optional pre-adhan
-/// reminders using exact alarms on Android when granted, with safe fallback to
-/// inexact alarms if the user declines `SCHEDULE_EXACT_ALARM`.
+/// Creates a dedicated immutable Android 8+ NotificationChannel per
+/// [AdhanSoundOption] so switching sounds takes effect immediately, and
+/// schedules a rolling 7-day window of prayers, pre-Adhan alerts, Iqamah
+/// alerts, and smart Islamic reminders (respecting Hijri offset).
 final class LocalAdhanNotificationService implements AdhanNotificationService {
   LocalAdhanNotificationService({FlutterLocalNotificationsPlugin? plugin})
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
+  void Function(String route)? _onTapRoute;
 
-  static const String _adhanChannelId = 'wird_adhan_channel_v1';
-  static const String _adhanChannelName = 'أذان ومواقيت الصلاة';
-  static const String _adhanChannelDesc =
-      'تنبيهات مواقيت الصلاة والأذان مع صوت التنبيه المخصص';
-
-  static const String _silentChannelId = 'wird_silent_prayer_channel_v1';
-  static const String _silentChannelName = 'تنبيهات صامتة للصلاة';
-  static const String _silentChannelDesc =
+  static const String silentChannelId = 'wird_adhan_ch_silent_v2';
+  static const String silentChannelName = 'تنبيهات الصلاة — صامت';
+  static const String silentChannelDesc =
       'إشعارات صامتة لمواقيت الصلاة والتذكير قبل الأذان';
 
-  static const String _adhanSoundResource = 'wird_adhan_alert';
+  static const String iqamahChannelId = 'wird_iqamah_channel_v2';
+  static const String iqamahChannelName = 'تنبيه الإقامة';
+  static const String iqamahChannelDesc = 'تذكير هادئ بدخول وقت إقامة الصلاة';
+
+  static const String smartRemindersChannelId = 'wird_smart_reminders_v2';
+  static const String smartRemindersChannelName = 'التذكيرات الدينية الذكية';
+  static const String smartRemindersChannelDesc =
+      'تذكير سورة الكهف، أذكار الصباح والمساء، وصيام الإثنين والخميس والأيام البيض';
+
+  static const String _calmSoundResource = 'adhan_calm_tone';
   static const int _testNotificationId = 9900;
+
+  /// Resolves a notification payload string to a GoRouter destination path.
+  static String? resolveRouteFromPayload(String? payload) {
+    if (payload == null || payload.isEmpty) {
+      return null;
+    }
+    if (payload.startsWith('route:/')) {
+      return payload.substring('route:'.length);
+    }
+    if (payload.startsWith('prayer:') ||
+        payload.startsWith('iqamah:') ||
+        payload.startsWith('reminder:')) {
+      return '/prayer-times';
+    }
+    return null;
+  }
+
+  @override
+  void setNotificationTapHandler(void Function(String route) onRoute) {
+    _onTapRoute = onRoute;
+  }
+
+  @override
+  Future<String?> takeLaunchRoute() async {
+    try {
+      await initialize();
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp ?? false) {
+        return resolveRouteFromPayload(details?.notificationResponse?.payload);
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  void _handleNotificationResponse(NotificationResponse response) {
+    final route = resolveRouteFromPayload(response.payload);
+    if (route != null) {
+      _onTapRoute?.call(route);
+    }
+  }
 
   @override
   Future<void> initialize() async {
@@ -52,7 +101,10 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     );
 
     try {
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: _handleNotificationResponse,
+      );
       await _createAndroidChannels();
       _initialized = true;
     } on Object {
@@ -73,25 +125,51 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
       return;
     }
 
+    // One immutable channel per Adhan sound so Android 8+ updates audio cleanly.
+    for (final option in AdhanSoundOption.values) {
+      await android.createNotificationChannel(buildAdhanChannel(option));
+    }
+
     await android.createNotificationChannel(
       const AndroidNotificationChannel(
-        _adhanChannelId,
-        _adhanChannelName,
-        description: _adhanChannelDesc,
-        importance: Importance.max,
-        sound: RawResourceAndroidNotificationSound(_adhanSoundResource),
+        iqamahChannelId,
+        iqamahChannelName,
+        description: iqamahChannelDesc,
+        importance: Importance.high,
+        sound: RawResourceAndroidNotificationSound(_calmSoundResource),
         audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
 
     await android.createNotificationChannel(
       const AndroidNotificationChannel(
-        _silentChannelId,
-        _silentChannelName,
-        description: _silentChannelDesc,
+        smartRemindersChannelId,
+        smartRemindersChannelName,
+        description: smartRemindersChannelDesc,
+        importance: Importance.high,
+        sound: RawResourceAndroidNotificationSound(_calmSoundResource),
+      ),
+    );
+  }
+
+  /// Pure channel builder shared with unit tests to verify unique IDs & audio.
+  static AndroidNotificationChannel buildAdhanChannel(AdhanSoundOption option) {
+    if (option.isSilent) {
+      return AndroidNotificationChannel(
+        option.channelId,
+        option.channelNameAr,
+        description: silentChannelDesc,
         importance: Importance.high,
         playSound: false,
-      ),
+      );
+    }
+    return AndroidNotificationChannel(
+      option.channelId,
+      option.channelNameAr,
+      description: 'تنبيهات مواقيت الصلاة بصوت: ${option.labelAr}',
+      importance: Importance.max,
+      sound: RawResourceAndroidNotificationSound(option.rawResource!),
+      audioAttributesUsage: AudioAttributesUsage.alarm,
     );
   }
 
@@ -198,12 +276,14 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     required PrayerSettings settings,
     required DateTime now,
     bool useArabicDigits = false,
+    int hijriOffsetDays = 0,
   }) async {
     try {
       await initialize();
       await _plugin.cancelAll();
 
-      if (!settings.notificationsEnabled) {
+      final hasAnySmart = settings.smartReminders.hasAnyEnabled;
+      if (!settings.notificationsEnabled && !hasAnySmart) {
         return const Success<int>(0);
       }
 
@@ -219,59 +299,115 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
       final nowUtc = now.toUtc();
       var scheduledCount = 0;
 
-      for (var dayIndex = 0; dayIndex < schedules.length; dayIndex++) {
-        final day = schedules[dayIndex];
-        for (final prayer in PrayerType.values) {
-          final mode = settings.modeFor(prayer);
-          if (mode == PrayerNotificationMode.off) {
-            continue;
-          }
+      if (settings.notificationsEnabled) {
+        for (var dayIndex = 0; dayIndex < schedules.length; dayIndex++) {
+          final day = schedules[dayIndex];
+          for (final prayer in PrayerType.values) {
+            final mode = settings.modeFor(prayer);
+            if (mode == PrayerNotificationMode.off) {
+              continue;
+            }
 
-          final prayerTime = day.timeOf(prayer);
-          final tzTime = tz.TZDateTime.from(prayerTime.toUtc(), tz.local);
+            final prayerTime = day.timeOf(prayer);
+            final tzTime = tz.TZDateTime.from(prayerTime.toUtc(), tz.local);
 
-          if (tzTime.toUtc().isAfter(nowUtc)) {
-            final formatted = PrayerCalculator.formatTime24(
-              prayerTime,
-              useArabicDigits: useArabicDigits,
-            );
-            final id = 1000 + dayIndex * 20 + prayer.index * 2;
-            await _plugin.zonedSchedule(
-              id: id,
-              title: prayer.isObligatory
-                  ? 'حان الآن وقت صلاة ${prayer.labelAr}'
-                  : 'وقت ${prayer.labelAr}',
-              body: '${day.location.cityNameAr} • الساعة $formatted',
-              scheduledDate: tzTime,
-              notificationDetails: _detailsForMode(mode),
-              androidScheduleMode: scheduleMode,
-              payload: 'prayer:${prayer.name}',
-            );
-            scheduledCount++;
-          }
-
-          final reminderMins = settings.preAdhanReminderMinutes;
-          if (reminderMins > 0 && prayer.isObligatory) {
-            final reminderTime = tzTime.subtract(
-              Duration(minutes: reminderMins),
-            );
-            if (reminderTime.toUtc().isAfter(nowUtc)) {
-              final reminderId = 1000 + dayIndex * 20 + prayer.index * 2 + 1;
+            if (tzTime.toUtc().isAfter(nowUtc)) {
+              final formatted = PrayerCalculator.formatTime24(
+                prayerTime,
+                useArabicDigits: useArabicDigits,
+              );
+              final id = 1000 + dayIndex * 30 + prayer.index * 3;
               await _plugin.zonedSchedule(
-                id: reminderId,
-                title: 'اقترب وقت صلاة ${prayer.labelAr}',
-                body:
-                    'تبقى $reminderMins دقائق على أذان ${prayer.labelAr} في ${day.location.cityNameAr}',
-                scheduledDate: reminderTime,
-                notificationDetails: _detailsForMode(
-                  PrayerNotificationMode.silent,
+                id: id,
+                title: prayer.isObligatory
+                    ? 'حان الآن وقت صلاة ${prayer.labelAr}'
+                    : 'وقت ${prayer.labelAr}',
+                body: '${day.location.cityNameAr} • الساعة $formatted',
+                scheduledDate: tzTime,
+                notificationDetails: detailsForMode(
+                  mode,
+                  sound: settings.adhanSound,
                 ),
                 androidScheduleMode: scheduleMode,
-                payload: 'reminder:${prayer.name}',
+                payload: 'prayer:${prayer.name}',
               );
               scheduledCount++;
             }
+
+            final reminderMins = settings.preAdhanReminderMinutes;
+            if (reminderMins > 0 && prayer.isObligatory) {
+              final reminderTime = tzTime.subtract(
+                Duration(minutes: reminderMins),
+              );
+              if (reminderTime.toUtc().isAfter(nowUtc)) {
+                final reminderId = 1000 + dayIndex * 30 + prayer.index * 3 + 1;
+                await _plugin.zonedSchedule(
+                  id: reminderId,
+                  title: 'اقترب وقت صلاة ${prayer.labelAr}',
+                  body:
+                      'تبقى $reminderMins دقائق على أذان ${prayer.labelAr} في ${day.location.cityNameAr}',
+                  scheduledDate: reminderTime,
+                  notificationDetails: detailsForMode(
+                    PrayerNotificationMode.silent,
+                    sound: AdhanSoundOption.silent,
+                  ),
+                  androidScheduleMode: scheduleMode,
+                  payload: 'reminder:${prayer.name}',
+                );
+                scheduledCount++;
+              }
+            }
+
+            if (settings.iqamahEnabled && prayer.isObligatory) {
+              final iqamahTime = tzTime.add(
+                Duration(minutes: settings.iqamahDelayMinutes),
+              );
+              if (iqamahTime.toUtc().isAfter(nowUtc)) {
+                final iqamahId = 1000 + dayIndex * 30 + prayer.index * 3 + 2;
+                await _plugin.zonedSchedule(
+                  id: iqamahId,
+                  title: 'إقامة صلاة ${prayer.labelAr}',
+                  body:
+                      'مضى ${settings.iqamahDelayMinutes} دقائق على أذان ${prayer.labelAr} — حان وقت الإقامة.',
+                  scheduledDate: iqamahTime,
+                  notificationDetails: _iqamahDetails(),
+                  androidScheduleMode: scheduleMode,
+                  payload: 'iqamah:${prayer.name}',
+                );
+                scheduledCount++;
+              }
+            }
           }
+        }
+      }
+
+      if (hasAnySmart && schedules.isNotEmpty) {
+        final targetTz = const PrayerCalculator().resolveLocation(
+          schedules.first.location.timezoneId,
+        );
+        final reminders = SmartRemindersPlanner.plan(
+          rollingSchedules: schedules,
+          reminders: settings.smartReminders,
+          now: now,
+          tzLocation: targetTz,
+          hijriOffsetDays: hijriOffsetDays,
+          useArabicDigits: useArabicDigits,
+        );
+        for (final entry in reminders) {
+          final scheduledLocal = tz.TZDateTime.from(
+            entry.scheduledAt.toUtc(),
+            tz.local,
+          );
+          await _plugin.zonedSchedule(
+            id: entry.id,
+            title: entry.title,
+            body: entry.body,
+            scheduledDate: scheduledLocal,
+            notificationDetails: _smartReminderDetails(),
+            androidScheduleMode: scheduleMode,
+            payload: entry.routePayload,
+          );
+          scheduledCount++;
         }
       }
 
@@ -287,26 +423,74 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     }
   }
 
-  NotificationDetails _detailsForMode(PrayerNotificationMode mode) {
-    final isAdhan = mode == PrayerNotificationMode.adhan;
+  /// Builds notification details targeting the sound option's own channel ID.
+  static NotificationDetails detailsForMode(
+    PrayerNotificationMode mode, {
+    required AdhanSoundOption sound,
+  }) {
+    final playAudio = mode == PrayerNotificationMode.adhan && !sound.isSilent;
+    final effectiveOption = playAudio ? sound : AdhanSoundOption.silent;
     return NotificationDetails(
       android: AndroidNotificationDetails(
-        isAdhan ? _adhanChannelId : _silentChannelId,
-        isAdhan ? _adhanChannelName : _silentChannelName,
-        channelDescription: isAdhan ? _adhanChannelDesc : _silentChannelDesc,
-        importance: isAdhan ? Importance.max : Importance.high,
-        priority: isAdhan ? Priority.max : Priority.high,
+        effectiveOption.channelId,
+        effectiveOption.channelNameAr,
+        channelDescription: playAudio
+            ? 'تنبيهات مواقيت الصلاة بصوت: ${effectiveOption.labelAr}'
+            : silentChannelDesc,
+        importance: playAudio ? Importance.max : Importance.high,
+        priority: playAudio ? Priority.max : Priority.high,
         category: AndroidNotificationCategory.alarm,
-        playSound: isAdhan,
-        sound: isAdhan
-            ? const RawResourceAndroidNotificationSound(_adhanSoundResource)
+        playSound: playAudio,
+        sound: playAudio
+            ? RawResourceAndroidNotificationSound(effectiveOption.rawResource!)
             : null,
         audioAttributesUsage: AudioAttributesUsage.alarm,
         visibility: NotificationVisibility.public,
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
-        presentSound: isAdhan,
+        presentSound: playAudio,
+        presentBanner: true,
+      ),
+    );
+  }
+
+  NotificationDetails _iqamahDetails() {
+    return const NotificationDetails(
+      android: AndroidNotificationDetails(
+        iqamahChannelId,
+        iqamahChannelName,
+        channelDescription: iqamahChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.alarm,
+        sound: RawResourceAndroidNotificationSound(_calmSoundResource),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        visibility: NotificationVisibility.public,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentSound: true,
+        presentBanner: true,
+      ),
+    );
+  }
+
+  NotificationDetails _smartReminderDetails() {
+    return const NotificationDetails(
+      android: AndroidNotificationDetails(
+        smartRemindersChannelId,
+        smartRemindersChannelName,
+        channelDescription: smartRemindersChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        sound: RawResourceAndroidNotificationSound(_calmSoundResource),
+        visibility: NotificationVisibility.public,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentSound: true,
         presentBanner: true,
       ),
     );
@@ -319,18 +503,25 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
   }
 
   @override
-  Future<Result<void>> sendTestNotification() async {
+  Future<Result<void>> sendTestNotification({AdhanSoundOption? sound}) async {
     try {
       await initialize();
       final status = await getPermissionStatus();
       if (!status.notificationsGranted) {
         return const Err<void>(NotificationFailure.permissionDenied());
       }
+      final effective = sound ?? AdhanSoundOption.defaultAlert;
       await _plugin.show(
         id: _testNotificationId,
         title: 'اختبار تنبيه الأذان — وِرد',
-        body: 'الإشعارات وصوت التنبيه يعملان بنجاح على جهازك.',
-        notificationDetails: _detailsForMode(PrayerNotificationMode.adhan),
+        body: 'القناة النشطة: ${effective.labelAr}',
+        notificationDetails: detailsForMode(
+          effective.isSilent
+              ? PrayerNotificationMode.silent
+              : PrayerNotificationMode.adhan,
+          sound: effective,
+        ),
+        payload: 'prayer:fajr',
       );
       return const Success<void>(null);
     } on Object catch (error) {

@@ -43,6 +43,7 @@ void main() {
         settings: any(named: 'settings'),
         now: any(named: 'now'),
         useArabicDigits: any(named: 'useArabicDigits'),
+        hijriOffsetDays: any(named: 'hijriOffsetDays'),
       ),
     ).thenAnswer((_) async => const Success<int>(35));
 
@@ -106,6 +107,7 @@ void main() {
           settings: any(named: 'settings'),
           now: any(named: 'now'),
           useArabicDigits: any(named: 'useArabicDigits'),
+          hijriOffsetDays: any(named: 'hijriOffsetDays'),
         ),
       ).called(greaterThanOrEqualTo(1));
     },

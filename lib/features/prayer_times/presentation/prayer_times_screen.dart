@@ -268,6 +268,15 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
               ],
             ),
           ),
+          const SizedBox(height: 20),
+          const WirdSectionHeader(title: 'أوقات إيمانية إضافية'),
+          _ExtraTimesCard(
+            extraTimes: ref
+                .read(prayerCalculatorProvider)
+                .calculateExtraTimes(schedule),
+            useArabicDigits: useArabicDigits,
+            ext: ext,
+          ),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -283,11 +292,145 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
                   Text(
                     'المذهب: ${prefs.madhab.labelAr}'
                     ' • التنبيهات المجدولة (7 أيام): '
-                    '${state.settings.notificationsEnabled ? scheduledText : 'متوقفة'}',
+                    '${state.settings.notificationsEnabled || state.settings.smartReminders.hasAnyEnabled ? scheduledText : 'متوقفة'}',
                     style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'صوت الأذان: ${state.settings.adhanSound.labelAr}'
+                    '${state.settings.iqamahEnabled ? ' • الإقامة بعد ${ArabicNormalizer.formatNumber(state.settings.iqamahDelayMinutes, useArabicDigits: useArabicDigits)} د' : ''}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExtraTimesCard extends StatelessWidget {
+  const _ExtraTimesCard({
+    required this.extraTimes,
+    required this.useArabicDigits,
+    required this.ext,
+  });
+
+  final DailyExtraTimes extraTimes;
+  final bool useArabicDigits;
+  final WirdThemeColors ext;
+
+  @override
+  Widget build(BuildContext context) {
+    final duhaStart = PrayerCalculator.formatTime24(
+      extraTimes.duhaStart,
+      useArabicDigits: useArabicDigits,
+    );
+    final duhaEnd = PrayerCalculator.formatTime24(
+      extraTimes.duhaEnd,
+      useArabicDigits: useArabicDigits,
+    );
+    final midnight = PrayerCalculator.formatTime24(
+      extraTimes.islamicMidnight,
+      useArabicDigits: useArabicDigits,
+    );
+    final lastThird = PrayerCalculator.formatTime24(
+      extraTimes.lastThirdOfNight,
+      useArabicDigits: useArabicDigits,
+    );
+
+    return Card(
+      child: Column(
+        children: [
+          _ExtraTimeRow(
+            icon: Icons.wb_sunny_outlined,
+            accentColor: ext.goldAccent,
+            title: 'وقت صلاة الضحى',
+            subtitle: 'يبدأ بعد الشروق بـ ١٥ د وينتهي قبل الظهر بـ ١٠ د',
+            timeLabel: '$duhaStart – $duhaEnd',
+          ),
+          const Divider(),
+          _ExtraTimeRow(
+            icon: Icons.bedtime_outlined,
+            accentColor: Theme.of(context).colorScheme.primary,
+            title: 'منتصف الليل الشرعي',
+            subtitle: 'منتصف المدة بين المغرب وفجر اليوم التالي',
+            timeLabel: midnight,
+          ),
+          const Divider(),
+          _ExtraTimeRow(
+            icon: Icons.nights_stay_rounded,
+            accentColor: Theme.of(context).colorScheme.primary,
+            title: 'الثلث الأخير من الليل',
+            subtitle: 'المغرب + ثلثا المدة بين المغرب وفجر اليوم التالي',
+            timeLabel: lastThird,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExtraTimeRow extends StatelessWidget {
+  const _ExtraTimeRow({
+    required this.icon,
+    required this.accentColor,
+    required this.title,
+    required this.subtitle,
+    required this.timeLabel,
+  });
+
+  final IconData icon;
+  final Color accentColor;
+  final String title;
+  final String subtitle;
+  final String timeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 20, color: accentColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(title, style: theme.textTheme.titleSmall),
+                      Text(
+                        timeLabel,
+                        textDirection: TextDirection.ltr,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: accentColor,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(subtitle, style: theme.textTheme.bodySmall),
+              ],
             ),
           ),
         ],

@@ -45,6 +45,7 @@ class _FakeAdhanNotificationService implements AdhanNotificationService {
     required PrayerSettings settings,
     required DateTime now,
     bool useArabicDigits = false,
+    int hijriOffsetDays = 0,
   }) async {
     return const Success(0);
   }
@@ -53,7 +54,14 @@ class _FakeAdhanNotificationService implements AdhanNotificationService {
   Future<void> cancelAll() async {}
 
   @override
-  Future<Result<void>> sendTestNotification() async => const Success(null);
+  Future<Result<void>> sendTestNotification({AdhanSoundOption? sound}) async =>
+      const Success(null);
+
+  @override
+  void setNotificationTapHandler(void Function(String route) onRoute) {}
+
+  @override
+  Future<String?> takeLaunchRoute() async => null;
 }
 
 class _FakeQiblaSensorSource implements QiblaSensorSource {

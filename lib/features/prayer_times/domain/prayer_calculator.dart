@@ -174,6 +174,44 @@ final class PrayerCalculator {
     });
   }
 
+  /// Computes additional devotional times (`Duha`, `Islamic Midnight`, and
+  /// `Last Third of Night`) in [schedule.location]'s timezone accurately across
+  /// midnight and DST boundaries.
+  DailyExtraTimes calculateExtraTimes(DailyPrayerSchedule schedule) {
+    final tzLocation = resolveLocation(schedule.location.timezoneId);
+    tz.TZDateTime toTz(DateTime instant) =>
+        tz.TZDateTime.from(instant.toUtc(), tzLocation);
+
+    final sunriseUtc = schedule.timeOf(PrayerType.sunrise).toUtc();
+    final dhuhrUtc = schedule.timeOf(PrayerType.dhuhr).toUtc();
+    final maghribUtc = schedule.timeOf(PrayerType.maghrib).toUtc();
+    var nextFajrUtc = schedule.tomorrowFajr.toUtc();
+    if (!nextFajrUtc.isAfter(maghribUtc)) {
+      nextFajrUtc = nextFajrUtc.add(const Duration(days: 1));
+    }
+
+    final duhaStartUtc = sunriseUtc.add(const Duration(minutes: 15));
+    final rawDuhaEndUtc = dhuhrUtc.subtract(const Duration(minutes: 10));
+    final duhaEndUtc = rawDuhaEndUtc.isAfter(duhaStartUtc)
+        ? rawDuhaEndUtc
+        : duhaStartUtc;
+
+    final nightDuration = nextFajrUtc.difference(maghribUtc);
+    final nightMs = nightDuration.inMilliseconds;
+    final midnightUtc = maghribUtc.add(Duration(milliseconds: nightMs ~/ 2));
+    final lastThirdUtc = maghribUtc.add(
+      Duration(milliseconds: (nightMs * 2) ~/ 3),
+    );
+
+    return DailyExtraTimes(
+      duhaStart: toTz(duhaStartUtc),
+      duhaEnd: toTz(duhaEndUtc),
+      islamicMidnight: toTz(midnightUtc),
+      lastThirdOfNight: toTz(lastThirdUtc),
+      nightDuration: nightDuration,
+    );
+  }
+
   /// Formats a [Duration] into zero-padded `HH:MM:SS` countdown text.
   static String formatCountdown(
     Duration duration, {

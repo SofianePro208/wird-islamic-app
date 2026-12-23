@@ -59,13 +59,20 @@ class _FakeNotificationService implements AdhanNotificationService {
     required PrayerSettings settings,
     required DateTime now,
     bool useArabicDigits = false,
+    int hijriOffsetDays = 0,
   }) async {
     return const Success<int>(35);
   }
 
   @override
-  Future<Result<void>> sendTestNotification() async =>
+  Future<Result<void>> sendTestNotification({AdhanSoundOption? sound}) async =>
       const Success<void>(null);
+
+  @override
+  void setNotificationTapHandler(void Function(String route) onRoute) {}
+
+  @override
+  Future<String?> takeLaunchRoute() async => null;
 }
 
 class _DeniedLocationRepository implements LocationRepository {

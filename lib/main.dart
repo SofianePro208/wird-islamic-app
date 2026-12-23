@@ -13,6 +13,7 @@ import 'app/app.dart';
 import 'core/network/dio_client.dart';
 import 'core/providers/core_providers.dart';
 import 'features/prayer_times/data/adhan_notification_service_impl.dart';
+import 'features/prayer_times/presentation/prayer_providers.dart';
 import 'features/quran/data/audio_download_manager.dart';
 import 'features/quran/data/quran_audio_handler.dart';
 import 'features/quran/presentation/tafsir_audio_providers.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
         connectivityProvider.overrideWithValue(connectivity),
         dioClientProvider.overrideWithValue(dioClient),
+        adhanNotificationServiceProvider.overrideWithValue(notificationService),
         audioDownloadManagerProvider.overrideWithValue(downloadManager),
         quranAudioHandlerProvider.overrideWithValue(audioHandler),
       ],

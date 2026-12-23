@@ -25,7 +25,8 @@ abstract interface class LocationRepository {
   Future<bool> openLocationSettings();
 }
 
-/// Contract for scheduling and managing local offline Adhan notifications.
+/// Contract for scheduling and managing local offline Adhan notifications
+/// and smart Islamic reminders.
 abstract interface class AdhanNotificationService {
   Future<void> initialize();
   Future<NotificationPermissionStatus> getPermissionStatus();
@@ -35,7 +36,10 @@ abstract interface class AdhanNotificationService {
     required PrayerSettings settings,
     required DateTime now,
     bool useArabicDigits = false,
+    int hijriOffsetDays = 0,
   });
   Future<void> cancelAll();
-  Future<Result<void>> sendTestNotification();
+  Future<Result<void>> sendTestNotification({AdhanSoundOption? sound});
+  void setNotificationTapHandler(void Function(String route) onRoute) {}
+  Future<String?> takeLaunchRoute() async => null;
 }

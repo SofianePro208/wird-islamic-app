@@ -19,6 +19,10 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
   static const _kNotificationsEnabled = 'prayer_notifications_enabled';
   static const _kPrayerModes = 'prayer_notification_modes_json';
   static const _kReminderMinutes = 'prayer_pre_adhan_reminder_minutes';
+  static const _kAdhanSound = 'prayer_adhan_sound';
+  static const _kIqamahEnabled = 'prayer_iqamah_enabled';
+  static const _kIqamahMinutes = 'prayer_iqamah_delay_minutes';
+  static const _kSmartReminders = 'prayer_smart_reminders_json';
   static const _kRamadanPlus30 = 'prayer_umm_al_qura_ramadan_plus_30';
 
   @override
@@ -27,6 +31,7 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
     final offsets = _readOffsets();
     final modes = _readModes();
     final reminder = _prefs.getInt(_kReminderMinutes) ?? 0;
+    final iqamahMinutes = _prefs.getInt(_kIqamahMinutes) ?? 10;
 
     return PrayerSettings(
       location: location,
@@ -37,8 +42,28 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
           PrayerSettings.supportedReminderMinutes.contains(reminder)
           ? reminder
           : 0,
+      adhanSound: AdhanSoundOption.fromName(_prefs.getString(_kAdhanSound)),
+      iqamahEnabled: _prefs.getBool(_kIqamahEnabled) ?? false,
+      iqamahDelayMinutes:
+          PrayerSettings.supportedIqamahMinutes.contains(iqamahMinutes)
+          ? iqamahMinutes
+          : 10,
+      smartReminders: _readSmartReminders(),
       ramadanUmmAlQuraPlus30: _prefs.getBool(_kRamadanPlus30) ?? false,
     );
+  }
+
+  SmartRemindersSettings _readSmartReminders() {
+    final raw = _prefs.getString(_kSmartReminders);
+    if (raw == null || raw.isEmpty) {
+      return const SmartRemindersSettings();
+    }
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return SmartRemindersSettings.fromJson(decoded);
+    } on Object {
+      return const SmartRemindersSettings();
+    }
   }
 
   PrayerLocation _readLocation() {
@@ -109,6 +134,13 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
       };
       await _prefs.setString(_kPrayerModes, jsonEncode(encodedModes));
       await _prefs.setInt(_kReminderMinutes, settings.preAdhanReminderMinutes);
+      await _prefs.setString(_kAdhanSound, settings.adhanSound.name);
+      await _prefs.setBool(_kIqamahEnabled, settings.iqamahEnabled);
+      await _prefs.setInt(_kIqamahMinutes, settings.iqamahDelayMinutes);
+      await _prefs.setString(
+        _kSmartReminders,
+        jsonEncode(settings.smartReminders.toJson()),
+      );
       await _prefs.setBool(_kRamadanPlus30, settings.ramadanUmmAlQuraPlus30);
       return Success<PrayerSettings>(settings);
     } on Object catch (error) {

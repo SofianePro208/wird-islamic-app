@@ -311,7 +311,194 @@ final class PrayerManualOffsets {
   int get hashCode => Object.hash(fajr, sunrise, dhuhr, asr, maghrib, isha);
 }
 
-/// Persisted prayer-specific configuration (location, offsets, notifications).
+/// Bundled offline Adhan audio choices, each mapped to its own immutable
+/// Android 8+ NotificationChannel ID so switching sounds takes effect reliably.
+enum AdhanSoundOption {
+  defaultAlert(
+    labelAr: 'تنبيه وِرد الافتراضي',
+    subtitleAr: 'صوت تنبيه خفيف مدمج (٢ ثانية)',
+    channelId: 'wird_adhan_ch_default_v2',
+    channelNameAr: 'أذان الصلاة — تنبيه وِرد الافتراضي',
+    rawResource: 'wird_adhan_alert',
+  ),
+  takbirShort(
+    labelAr: 'تكبيرة وأذان مختصر',
+    subtitleAr: 'مقطع أذان قصير مدمج (٢٦ ثانية)',
+    channelId: 'wird_adhan_ch_takbir_v2',
+    channelNameAr: 'أذان الصلاة — تكبيرة مختصرة',
+    rawResource: 'adhan_takbir_short',
+  ),
+  calmTone(
+    labelAr: 'نغمة هادئة',
+    subtitleAr: 'رنين هادئ لطيف مدمج (٣ ثوانٍ)',
+    channelId: 'wird_adhan_ch_calm_v2',
+    channelNameAr: 'أذان الصلاة — نغمة هادئة',
+    rawResource: 'adhan_calm_tone',
+  ),
+  makkah(
+    labelAr: 'أذان الحرم المكي',
+    subtitleAr: 'الشيخ علي أحمد ملا — مدمج دون إنترنت',
+    channelId: 'wird_adhan_ch_makkah_v2',
+    channelNameAr: 'أذان الصلاة — الحرم المكي',
+    rawResource: 'adhan_makkah',
+  ),
+  madinah(
+    labelAr: 'أذان المسجد النبوي',
+    subtitleAr: 'الحرم المدني الشريف — مدمج دون إنترنت',
+    channelId: 'wird_adhan_ch_madinah_v2',
+    channelNameAr: 'أذان الصلاة — المسجد النبوي',
+    rawResource: 'adhan_madinah',
+  ),
+  algeria(
+    labelAr: 'الأذان الجزائري / المغاربي',
+    subtitleAr: 'طابع مغاربي أصيل — مدمج دون إنترنت',
+    channelId: 'wird_adhan_ch_algeria_v2',
+    channelNameAr: 'أذان الصلاة — الأذان الجزائري',
+    rawResource: 'adhan_algeria',
+  ),
+  silent(
+    labelAr: 'صامت',
+    subtitleAr: 'إشعار مرئي دون صوت',
+    channelId: 'wird_adhan_ch_silent_v2',
+    channelNameAr: 'تنبيهات الصلاة — صامت',
+    rawResource: null,
+  );
+
+  const AdhanSoundOption({
+    required this.labelAr,
+    required this.subtitleAr,
+    required this.channelId,
+    required this.channelNameAr,
+    required this.rawResource,
+  });
+
+  final String labelAr;
+  final String subtitleAr;
+  final String channelId;
+  final String channelNameAr;
+  final String? rawResource;
+
+  bool get isSilent => rawResource == null;
+
+  static AdhanSoundOption fromName(String? name) {
+    return AdhanSoundOption.values.firstWhere(
+      (option) => option.name == name,
+      orElse: () => AdhanSoundOption.defaultAlert,
+    );
+  }
+}
+
+/// Independently toggleable smart Islamic reminders rescheduled automatically
+/// on location changes, Hijri offset changes, and device reboot.
+@immutable
+final class SmartRemindersSettings {
+  const SmartRemindersSettings({
+    this.kahfFridayEnabled = true,
+    this.morningAdhkarEnabled = false,
+    this.morningAdhkarDelayMinutes = 20,
+    this.eveningAdhkarEnabled = false,
+    this.eveningAdhkarDelayMinutes = 20,
+    this.whiteDaysEnabled = false,
+    this.mondayThursdayEnabled = false,
+  });
+
+  static const List<int> supportedAdhkarDelays = [10, 15, 20, 30, 45, 60];
+
+  final bool kahfFridayEnabled;
+  final bool morningAdhkarEnabled;
+  final int morningAdhkarDelayMinutes;
+  final bool eveningAdhkarEnabled;
+  final int eveningAdhkarDelayMinutes;
+  final bool whiteDaysEnabled;
+  final bool mondayThursdayEnabled;
+
+  static int _clampDelay(int value) =>
+      supportedAdhkarDelays.contains(value) ? value : 20;
+
+  bool get hasAnyEnabled =>
+      kahfFridayEnabled ||
+      morningAdhkarEnabled ||
+      eveningAdhkarEnabled ||
+      whiteDaysEnabled ||
+      mondayThursdayEnabled;
+
+  SmartRemindersSettings copyWith({
+    bool? kahfFridayEnabled,
+    bool? morningAdhkarEnabled,
+    int? morningAdhkarDelayMinutes,
+    bool? eveningAdhkarEnabled,
+    int? eveningAdhkarDelayMinutes,
+    bool? whiteDaysEnabled,
+    bool? mondayThursdayEnabled,
+  }) {
+    return SmartRemindersSettings(
+      kahfFridayEnabled: kahfFridayEnabled ?? this.kahfFridayEnabled,
+      morningAdhkarEnabled: morningAdhkarEnabled ?? this.morningAdhkarEnabled,
+      morningAdhkarDelayMinutes: _clampDelay(
+        morningAdhkarDelayMinutes ?? this.morningAdhkarDelayMinutes,
+      ),
+      eveningAdhkarEnabled: eveningAdhkarEnabled ?? this.eveningAdhkarEnabled,
+      eveningAdhkarDelayMinutes: _clampDelay(
+        eveningAdhkarDelayMinutes ?? this.eveningAdhkarDelayMinutes,
+      ),
+      whiteDaysEnabled: whiteDaysEnabled ?? this.whiteDaysEnabled,
+      mondayThursdayEnabled:
+          mondayThursdayEnabled ?? this.mondayThursdayEnabled,
+    );
+  }
+
+  Map<String, Object> toJson() => <String, Object>{
+    'kahfFridayEnabled': kahfFridayEnabled,
+    'morningAdhkarEnabled': morningAdhkarEnabled,
+    'morningAdhkarDelayMinutes': morningAdhkarDelayMinutes,
+    'eveningAdhkarEnabled': eveningAdhkarEnabled,
+    'eveningAdhkarDelayMinutes': eveningAdhkarDelayMinutes,
+    'whiteDaysEnabled': whiteDaysEnabled,
+    'mondayThursdayEnabled': mondayThursdayEnabled,
+  };
+
+  static SmartRemindersSettings fromJson(Map<String, dynamic> json) {
+    return SmartRemindersSettings(
+      kahfFridayEnabled: (json['kahfFridayEnabled'] as bool?) ?? true,
+      morningAdhkarEnabled: (json['morningAdhkarEnabled'] as bool?) ?? false,
+      morningAdhkarDelayMinutes: _clampDelay(
+        (json['morningAdhkarDelayMinutes'] as num?)?.toInt() ?? 20,
+      ),
+      eveningAdhkarEnabled: (json['eveningAdhkarEnabled'] as bool?) ?? false,
+      eveningAdhkarDelayMinutes: _clampDelay(
+        (json['eveningAdhkarDelayMinutes'] as num?)?.toInt() ?? 20,
+      ),
+      whiteDaysEnabled: (json['whiteDaysEnabled'] as bool?) ?? false,
+      mondayThursdayEnabled: (json['mondayThursdayEnabled'] as bool?) ?? false,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SmartRemindersSettings &&
+          other.kahfFridayEnabled == kahfFridayEnabled &&
+          other.morningAdhkarEnabled == morningAdhkarEnabled &&
+          other.morningAdhkarDelayMinutes == morningAdhkarDelayMinutes &&
+          other.eveningAdhkarEnabled == eveningAdhkarEnabled &&
+          other.eveningAdhkarDelayMinutes == eveningAdhkarDelayMinutes &&
+          other.whiteDaysEnabled == whiteDaysEnabled &&
+          other.mondayThursdayEnabled == mondayThursdayEnabled;
+
+  @override
+  int get hashCode => Object.hash(
+    kahfFridayEnabled,
+    morningAdhkarEnabled,
+    morningAdhkarDelayMinutes,
+    eveningAdhkarEnabled,
+    eveningAdhkarDelayMinutes,
+    whiteDaysEnabled,
+    mondayThursdayEnabled,
+  );
+}
+
+/// Persisted prayer-specific configuration (location, offsets, notifications,
+/// Adhan sound, Iqamah alert, and smart Islamic reminders).
 @immutable
 final class PrayerSettings {
   const PrayerSettings({
@@ -320,6 +507,10 @@ final class PrayerSettings {
     this.notificationsEnabled = true,
     this.prayerModes = defaultPrayerModes,
     this.preAdhanReminderMinutes = 0,
+    this.adhanSound = AdhanSoundOption.defaultAlert,
+    this.iqamahEnabled = false,
+    this.iqamahDelayMinutes = 10,
+    this.smartReminders = const SmartRemindersSettings(),
     this.ramadanUmmAlQuraPlus30 = false,
   });
 
@@ -333,12 +524,17 @@ final class PrayerSettings {
   };
 
   static const List<int> supportedReminderMinutes = [0, 5, 10, 15, 20, 30];
+  static const List<int> supportedIqamahMinutes = [5, 10, 15, 20, 25, 30];
 
   final PrayerLocation location;
   final PrayerManualOffsets offsets;
   final bool notificationsEnabled;
   final Map<PrayerType, PrayerNotificationMode> prayerModes;
   final int preAdhanReminderMinutes;
+  final AdhanSoundOption adhanSound;
+  final bool iqamahEnabled;
+  final int iqamahDelayMinutes;
+  final SmartRemindersSettings smartReminders;
   final bool ramadanUmmAlQuraPlus30;
 
   PrayerNotificationMode modeFor(PrayerType prayer) =>
@@ -350,8 +546,13 @@ final class PrayerSettings {
     bool? notificationsEnabled,
     Map<PrayerType, PrayerNotificationMode>? prayerModes,
     int? preAdhanReminderMinutes,
+    AdhanSoundOption? adhanSound,
+    bool? iqamahEnabled,
+    int? iqamahDelayMinutes,
+    SmartRemindersSettings? smartReminders,
     bool? ramadanUmmAlQuraPlus30,
   }) {
+    final nextIqamah = iqamahDelayMinutes ?? this.iqamahDelayMinutes;
     return PrayerSettings(
       location: location ?? this.location,
       offsets: offsets ?? this.offsets,
@@ -363,6 +564,12 @@ final class PrayerSettings {
           )
           ? (preAdhanReminderMinutes ?? this.preAdhanReminderMinutes)
           : 0,
+      adhanSound: adhanSound ?? this.adhanSound,
+      iqamahEnabled: iqamahEnabled ?? this.iqamahEnabled,
+      iqamahDelayMinutes: supportedIqamahMinutes.contains(nextIqamah)
+          ? nextIqamah
+          : 10,
+      smartReminders: smartReminders ?? this.smartReminders,
       ramadanUmmAlQuraPlus30:
           ramadanUmmAlQuraPlus30 ?? this.ramadanUmmAlQuraPlus30,
     );
@@ -377,6 +584,10 @@ final class PrayerSettings {
           other.notificationsEnabled == notificationsEnabled &&
           mapEquals(other.prayerModes, prayerModes) &&
           other.preAdhanReminderMinutes == preAdhanReminderMinutes &&
+          other.adhanSound == adhanSound &&
+          other.iqamahEnabled == iqamahEnabled &&
+          other.iqamahDelayMinutes == iqamahDelayMinutes &&
+          other.smartReminders == smartReminders &&
           other.ramadanUmmAlQuraPlus30 == ramadanUmmAlQuraPlus30;
 
   @override
@@ -390,8 +601,30 @@ final class PrayerSettings {
       ),
     ),
     preAdhanReminderMinutes,
+    adhanSound,
+    iqamahEnabled,
+    iqamahDelayMinutes,
+    smartReminders,
     ramadanUmmAlQuraPlus30,
   );
+}
+
+/// Additional devotional Islamic times derived offline from a daily schedule.
+@immutable
+final class DailyExtraTimes {
+  const DailyExtraTimes({
+    required this.duhaStart,
+    required this.duhaEnd,
+    required this.islamicMidnight,
+    required this.lastThirdOfNight,
+    required this.nightDuration,
+  });
+
+  final DateTime duhaStart;
+  final DateTime duhaEnd;
+  final DateTime islamicMidnight;
+  final DateTime lastThirdOfNight;
+  final Duration nightDuration;
 }
 
 /// Information about the upcoming prayer relative to a reference instant.
