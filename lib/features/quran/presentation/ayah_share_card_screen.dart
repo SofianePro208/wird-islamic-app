@@ -107,9 +107,10 @@ class _AyahShareCardScreenState extends ConsumerState<AyahShareCardScreen> {
 
   Future<void> _loadSurahAyahs() async {
     setState(() => _loadFailed = false);
+    final riwayah = ref.read(quranRiwayahProvider);
     final res = await ref
         .read(quranRepositoryProvider)
-        .getSurahAyahs(widget.surahId);
+        .getSurahAyahs(widget.surahId, riwayah: riwayah);
     if (!mounted) {
       return;
     }
@@ -285,7 +286,11 @@ class _AyahShareCardScreenState extends ConsumerState<AyahShareCardScreen> {
                           cardText,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontFamily: AppConstants.quranFontFamily,
+                            fontFamily:
+                                ref.watch(quranRiwayahProvider) ==
+                                    QuranRiwayah.warsh
+                                ? AppConstants.warshFontFamily
+                                : AppConstants.quranFontFamily,
                             fontSize: selectedAyahs.length > 2 ? 19 : 23,
                             height: 2.1,
                             color: _template.textColor,

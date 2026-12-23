@@ -1039,6 +1039,685 @@ class AyahsCompanion extends UpdateCompanion<Ayah> {
   }
 }
 
+class $WarshAyahsTable extends WarshAyahs
+    with TableInfo<$WarshAyahsTable, WarshAyah> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WarshAyahsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _surahIdMeta = const VerificationMeta(
+    'surahId',
+  );
+  @override
+  late final GeneratedColumn<int> surahId = GeneratedColumn<int>(
+    'surah_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES surahs (id)',
+    ),
+  );
+  static const VerificationMeta _ayahNumberMeta = const VerificationMeta(
+    'ayahNumber',
+  );
+  @override
+  late final GeneratedColumn<int> ayahNumber = GeneratedColumn<int>(
+    'ayah_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageNumberMeta = const VerificationMeta(
+    'pageNumber',
+  );
+  @override
+  late final GeneratedColumn<int> pageNumber = GeneratedColumn<int>(
+    'page_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _juzNumberMeta = const VerificationMeta(
+    'juzNumber',
+  );
+  @override
+  late final GeneratedColumn<int> juzNumber = GeneratedColumn<int>(
+    'juz_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hizbQuarterMeta = const VerificationMeta(
+    'hizbQuarter',
+  );
+  @override
+  late final GeneratedColumn<int> hizbQuarter = GeneratedColumn<int>(
+    'hizb_quarter',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isSajdahMeta = const VerificationMeta(
+    'isSajdah',
+  );
+  @override
+  late final GeneratedColumn<bool> isSajdah = GeneratedColumn<bool>(
+    'is_sajdah',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_sajdah" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _textUthmaniMeta = const VerificationMeta(
+    'textUthmani',
+  );
+  @override
+  late final GeneratedColumn<String> textUthmani = GeneratedColumn<String>(
+    'text_uthmani',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _textSimpleCleanMeta = const VerificationMeta(
+    'textSimpleClean',
+  );
+  @override
+  late final GeneratedColumn<String> textSimpleClean = GeneratedColumn<String>(
+    'text_simple_clean',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _textNormalizedMeta = const VerificationMeta(
+    'textNormalized',
+  );
+  @override
+  late final GeneratedColumn<String> textNormalized = GeneratedColumn<String>(
+    'text_normalized',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hafsRefJsonMeta = const VerificationMeta(
+    'hafsRefJson',
+  );
+  @override
+  late final GeneratedColumn<String> hafsRefJson = GeneratedColumn<String>(
+    'hafs_ref_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    surahId,
+    ayahNumber,
+    pageNumber,
+    juzNumber,
+    hizbQuarter,
+    isSajdah,
+    textUthmani,
+    textSimpleClean,
+    textNormalized,
+    hafsRefJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'warsh_ayahs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WarshAyah> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('surah_id')) {
+      context.handle(
+        _surahIdMeta,
+        surahId.isAcceptableOrUnknown(data['surah_id']!, _surahIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_surahIdMeta);
+    }
+    if (data.containsKey('ayah_number')) {
+      context.handle(
+        _ayahNumberMeta,
+        ayahNumber.isAcceptableOrUnknown(data['ayah_number']!, _ayahNumberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ayahNumberMeta);
+    }
+    if (data.containsKey('page_number')) {
+      context.handle(
+        _pageNumberMeta,
+        pageNumber.isAcceptableOrUnknown(data['page_number']!, _pageNumberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageNumberMeta);
+    }
+    if (data.containsKey('juz_number')) {
+      context.handle(
+        _juzNumberMeta,
+        juzNumber.isAcceptableOrUnknown(data['juz_number']!, _juzNumberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_juzNumberMeta);
+    }
+    if (data.containsKey('hizb_quarter')) {
+      context.handle(
+        _hizbQuarterMeta,
+        hizbQuarter.isAcceptableOrUnknown(
+          data['hizb_quarter']!,
+          _hizbQuarterMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_hizbQuarterMeta);
+    }
+    if (data.containsKey('is_sajdah')) {
+      context.handle(
+        _isSajdahMeta,
+        isSajdah.isAcceptableOrUnknown(data['is_sajdah']!, _isSajdahMeta),
+      );
+    }
+    if (data.containsKey('text_uthmani')) {
+      context.handle(
+        _textUthmaniMeta,
+        textUthmani.isAcceptableOrUnknown(
+          data['text_uthmani']!,
+          _textUthmaniMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_textUthmaniMeta);
+    }
+    if (data.containsKey('text_simple_clean')) {
+      context.handle(
+        _textSimpleCleanMeta,
+        textSimpleClean.isAcceptableOrUnknown(
+          data['text_simple_clean']!,
+          _textSimpleCleanMeta,
+        ),
+      );
+    }
+    if (data.containsKey('text_normalized')) {
+      context.handle(
+        _textNormalizedMeta,
+        textNormalized.isAcceptableOrUnknown(
+          data['text_normalized']!,
+          _textNormalizedMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_textNormalizedMeta);
+    }
+    if (data.containsKey('hafs_ref_json')) {
+      context.handle(
+        _hafsRefJsonMeta,
+        hafsRefJson.isAcceptableOrUnknown(
+          data['hafs_ref_json']!,
+          _hafsRefJsonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {surahId, ayahNumber},
+  ];
+  @override
+  WarshAyah map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WarshAyah(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      surahId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}surah_id'],
+      )!,
+      ayahNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}ayah_number'],
+      )!,
+      pageNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_number'],
+      )!,
+      juzNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}juz_number'],
+      )!,
+      hizbQuarter: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hizb_quarter'],
+      )!,
+      isSajdah: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_sajdah'],
+      )!,
+      textUthmani: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text_uthmani'],
+      )!,
+      textSimpleClean: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text_simple_clean'],
+      )!,
+      textNormalized: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}text_normalized'],
+      )!,
+      hafsRefJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hafs_ref_json'],
+      )!,
+    );
+  }
+
+  @override
+  $WarshAyahsTable createAlias(String alias) {
+    return $WarshAyahsTable(attachedDatabase, alias);
+  }
+}
+
+class WarshAyah extends DataClass implements Insertable<WarshAyah> {
+  final int id;
+  final int surahId;
+  final int ayahNumber;
+  final int pageNumber;
+  final int juzNumber;
+  final int hizbQuarter;
+  final bool isSajdah;
+  final String textUthmani;
+  final String textSimpleClean;
+  final String textNormalized;
+  final String hafsRefJson;
+  const WarshAyah({
+    required this.id,
+    required this.surahId,
+    required this.ayahNumber,
+    required this.pageNumber,
+    required this.juzNumber,
+    required this.hizbQuarter,
+    required this.isSajdah,
+    required this.textUthmani,
+    required this.textSimpleClean,
+    required this.textNormalized,
+    required this.hafsRefJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['surah_id'] = Variable<int>(surahId);
+    map['ayah_number'] = Variable<int>(ayahNumber);
+    map['page_number'] = Variable<int>(pageNumber);
+    map['juz_number'] = Variable<int>(juzNumber);
+    map['hizb_quarter'] = Variable<int>(hizbQuarter);
+    map['is_sajdah'] = Variable<bool>(isSajdah);
+    map['text_uthmani'] = Variable<String>(textUthmani);
+    map['text_simple_clean'] = Variable<String>(textSimpleClean);
+    map['text_normalized'] = Variable<String>(textNormalized);
+    map['hafs_ref_json'] = Variable<String>(hafsRefJson);
+    return map;
+  }
+
+  WarshAyahsCompanion toCompanion(bool nullToAbsent) {
+    return WarshAyahsCompanion(
+      id: Value(id),
+      surahId: Value(surahId),
+      ayahNumber: Value(ayahNumber),
+      pageNumber: Value(pageNumber),
+      juzNumber: Value(juzNumber),
+      hizbQuarter: Value(hizbQuarter),
+      isSajdah: Value(isSajdah),
+      textUthmani: Value(textUthmani),
+      textSimpleClean: Value(textSimpleClean),
+      textNormalized: Value(textNormalized),
+      hafsRefJson: Value(hafsRefJson),
+    );
+  }
+
+  factory WarshAyah.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WarshAyah(
+      id: serializer.fromJson<int>(json['id']),
+      surahId: serializer.fromJson<int>(json['surahId']),
+      ayahNumber: serializer.fromJson<int>(json['ayahNumber']),
+      pageNumber: serializer.fromJson<int>(json['pageNumber']),
+      juzNumber: serializer.fromJson<int>(json['juzNumber']),
+      hizbQuarter: serializer.fromJson<int>(json['hizbQuarter']),
+      isSajdah: serializer.fromJson<bool>(json['isSajdah']),
+      textUthmani: serializer.fromJson<String>(json['textUthmani']),
+      textSimpleClean: serializer.fromJson<String>(json['textSimpleClean']),
+      textNormalized: serializer.fromJson<String>(json['textNormalized']),
+      hafsRefJson: serializer.fromJson<String>(json['hafsRefJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'surahId': serializer.toJson<int>(surahId),
+      'ayahNumber': serializer.toJson<int>(ayahNumber),
+      'pageNumber': serializer.toJson<int>(pageNumber),
+      'juzNumber': serializer.toJson<int>(juzNumber),
+      'hizbQuarter': serializer.toJson<int>(hizbQuarter),
+      'isSajdah': serializer.toJson<bool>(isSajdah),
+      'textUthmani': serializer.toJson<String>(textUthmani),
+      'textSimpleClean': serializer.toJson<String>(textSimpleClean),
+      'textNormalized': serializer.toJson<String>(textNormalized),
+      'hafsRefJson': serializer.toJson<String>(hafsRefJson),
+    };
+  }
+
+  WarshAyah copyWith({
+    int? id,
+    int? surahId,
+    int? ayahNumber,
+    int? pageNumber,
+    int? juzNumber,
+    int? hizbQuarter,
+    bool? isSajdah,
+    String? textUthmani,
+    String? textSimpleClean,
+    String? textNormalized,
+    String? hafsRefJson,
+  }) => WarshAyah(
+    id: id ?? this.id,
+    surahId: surahId ?? this.surahId,
+    ayahNumber: ayahNumber ?? this.ayahNumber,
+    pageNumber: pageNumber ?? this.pageNumber,
+    juzNumber: juzNumber ?? this.juzNumber,
+    hizbQuarter: hizbQuarter ?? this.hizbQuarter,
+    isSajdah: isSajdah ?? this.isSajdah,
+    textUthmani: textUthmani ?? this.textUthmani,
+    textSimpleClean: textSimpleClean ?? this.textSimpleClean,
+    textNormalized: textNormalized ?? this.textNormalized,
+    hafsRefJson: hafsRefJson ?? this.hafsRefJson,
+  );
+  WarshAyah copyWithCompanion(WarshAyahsCompanion data) {
+    return WarshAyah(
+      id: data.id.present ? data.id.value : this.id,
+      surahId: data.surahId.present ? data.surahId.value : this.surahId,
+      ayahNumber: data.ayahNumber.present
+          ? data.ayahNumber.value
+          : this.ayahNumber,
+      pageNumber: data.pageNumber.present
+          ? data.pageNumber.value
+          : this.pageNumber,
+      juzNumber: data.juzNumber.present ? data.juzNumber.value : this.juzNumber,
+      hizbQuarter: data.hizbQuarter.present
+          ? data.hizbQuarter.value
+          : this.hizbQuarter,
+      isSajdah: data.isSajdah.present ? data.isSajdah.value : this.isSajdah,
+      textUthmani: data.textUthmani.present
+          ? data.textUthmani.value
+          : this.textUthmani,
+      textSimpleClean: data.textSimpleClean.present
+          ? data.textSimpleClean.value
+          : this.textSimpleClean,
+      textNormalized: data.textNormalized.present
+          ? data.textNormalized.value
+          : this.textNormalized,
+      hafsRefJson: data.hafsRefJson.present
+          ? data.hafsRefJson.value
+          : this.hafsRefJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarshAyah(')
+          ..write('id: $id, ')
+          ..write('surahId: $surahId, ')
+          ..write('ayahNumber: $ayahNumber, ')
+          ..write('pageNumber: $pageNumber, ')
+          ..write('juzNumber: $juzNumber, ')
+          ..write('hizbQuarter: $hizbQuarter, ')
+          ..write('isSajdah: $isSajdah, ')
+          ..write('textUthmani: $textUthmani, ')
+          ..write('textSimpleClean: $textSimpleClean, ')
+          ..write('textNormalized: $textNormalized, ')
+          ..write('hafsRefJson: $hafsRefJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    surahId,
+    ayahNumber,
+    pageNumber,
+    juzNumber,
+    hizbQuarter,
+    isSajdah,
+    textUthmani,
+    textSimpleClean,
+    textNormalized,
+    hafsRefJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WarshAyah &&
+          other.id == this.id &&
+          other.surahId == this.surahId &&
+          other.ayahNumber == this.ayahNumber &&
+          other.pageNumber == this.pageNumber &&
+          other.juzNumber == this.juzNumber &&
+          other.hizbQuarter == this.hizbQuarter &&
+          other.isSajdah == this.isSajdah &&
+          other.textUthmani == this.textUthmani &&
+          other.textSimpleClean == this.textSimpleClean &&
+          other.textNormalized == this.textNormalized &&
+          other.hafsRefJson == this.hafsRefJson);
+}
+
+class WarshAyahsCompanion extends UpdateCompanion<WarshAyah> {
+  final Value<int> id;
+  final Value<int> surahId;
+  final Value<int> ayahNumber;
+  final Value<int> pageNumber;
+  final Value<int> juzNumber;
+  final Value<int> hizbQuarter;
+  final Value<bool> isSajdah;
+  final Value<String> textUthmani;
+  final Value<String> textSimpleClean;
+  final Value<String> textNormalized;
+  final Value<String> hafsRefJson;
+  const WarshAyahsCompanion({
+    this.id = const Value.absent(),
+    this.surahId = const Value.absent(),
+    this.ayahNumber = const Value.absent(),
+    this.pageNumber = const Value.absent(),
+    this.juzNumber = const Value.absent(),
+    this.hizbQuarter = const Value.absent(),
+    this.isSajdah = const Value.absent(),
+    this.textUthmani = const Value.absent(),
+    this.textSimpleClean = const Value.absent(),
+    this.textNormalized = const Value.absent(),
+    this.hafsRefJson = const Value.absent(),
+  });
+  WarshAyahsCompanion.insert({
+    this.id = const Value.absent(),
+    required int surahId,
+    required int ayahNumber,
+    required int pageNumber,
+    required int juzNumber,
+    required int hizbQuarter,
+    this.isSajdah = const Value.absent(),
+    required String textUthmani,
+    this.textSimpleClean = const Value.absent(),
+    required String textNormalized,
+    this.hafsRefJson = const Value.absent(),
+  }) : surahId = Value(surahId),
+       ayahNumber = Value(ayahNumber),
+       pageNumber = Value(pageNumber),
+       juzNumber = Value(juzNumber),
+       hizbQuarter = Value(hizbQuarter),
+       textUthmani = Value(textUthmani),
+       textNormalized = Value(textNormalized);
+  static Insertable<WarshAyah> custom({
+    Expression<int>? id,
+    Expression<int>? surahId,
+    Expression<int>? ayahNumber,
+    Expression<int>? pageNumber,
+    Expression<int>? juzNumber,
+    Expression<int>? hizbQuarter,
+    Expression<bool>? isSajdah,
+    Expression<String>? textUthmani,
+    Expression<String>? textSimpleClean,
+    Expression<String>? textNormalized,
+    Expression<String>? hafsRefJson,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (surahId != null) 'surah_id': surahId,
+      if (ayahNumber != null) 'ayah_number': ayahNumber,
+      if (pageNumber != null) 'page_number': pageNumber,
+      if (juzNumber != null) 'juz_number': juzNumber,
+      if (hizbQuarter != null) 'hizb_quarter': hizbQuarter,
+      if (isSajdah != null) 'is_sajdah': isSajdah,
+      if (textUthmani != null) 'text_uthmani': textUthmani,
+      if (textSimpleClean != null) 'text_simple_clean': textSimpleClean,
+      if (textNormalized != null) 'text_normalized': textNormalized,
+      if (hafsRefJson != null) 'hafs_ref_json': hafsRefJson,
+    });
+  }
+
+  WarshAyahsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? surahId,
+    Value<int>? ayahNumber,
+    Value<int>? pageNumber,
+    Value<int>? juzNumber,
+    Value<int>? hizbQuarter,
+    Value<bool>? isSajdah,
+    Value<String>? textUthmani,
+    Value<String>? textSimpleClean,
+    Value<String>? textNormalized,
+    Value<String>? hafsRefJson,
+  }) {
+    return WarshAyahsCompanion(
+      id: id ?? this.id,
+      surahId: surahId ?? this.surahId,
+      ayahNumber: ayahNumber ?? this.ayahNumber,
+      pageNumber: pageNumber ?? this.pageNumber,
+      juzNumber: juzNumber ?? this.juzNumber,
+      hizbQuarter: hizbQuarter ?? this.hizbQuarter,
+      isSajdah: isSajdah ?? this.isSajdah,
+      textUthmani: textUthmani ?? this.textUthmani,
+      textSimpleClean: textSimpleClean ?? this.textSimpleClean,
+      textNormalized: textNormalized ?? this.textNormalized,
+      hafsRefJson: hafsRefJson ?? this.hafsRefJson,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (surahId.present) {
+      map['surah_id'] = Variable<int>(surahId.value);
+    }
+    if (ayahNumber.present) {
+      map['ayah_number'] = Variable<int>(ayahNumber.value);
+    }
+    if (pageNumber.present) {
+      map['page_number'] = Variable<int>(pageNumber.value);
+    }
+    if (juzNumber.present) {
+      map['juz_number'] = Variable<int>(juzNumber.value);
+    }
+    if (hizbQuarter.present) {
+      map['hizb_quarter'] = Variable<int>(hizbQuarter.value);
+    }
+    if (isSajdah.present) {
+      map['is_sajdah'] = Variable<bool>(isSajdah.value);
+    }
+    if (textUthmani.present) {
+      map['text_uthmani'] = Variable<String>(textUthmani.value);
+    }
+    if (textSimpleClean.present) {
+      map['text_simple_clean'] = Variable<String>(textSimpleClean.value);
+    }
+    if (textNormalized.present) {
+      map['text_normalized'] = Variable<String>(textNormalized.value);
+    }
+    if (hafsRefJson.present) {
+      map['hafs_ref_json'] = Variable<String>(hafsRefJson.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarshAyahsCompanion(')
+          ..write('id: $id, ')
+          ..write('surahId: $surahId, ')
+          ..write('ayahNumber: $ayahNumber, ')
+          ..write('pageNumber: $pageNumber, ')
+          ..write('juzNumber: $juzNumber, ')
+          ..write('hizbQuarter: $hizbQuarter, ')
+          ..write('isSajdah: $isSajdah, ')
+          ..write('textUthmani: $textUthmani, ')
+          ..write('textSimpleClean: $textSimpleClean, ')
+          ..write('textNormalized: $textNormalized, ')
+          ..write('hafsRefJson: $hafsRefJson')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AyahBookmarksTable extends AyahBookmarks
     with TableInfo<$AyahBookmarksTable, AyahBookmark> {
   @override
@@ -1057,6 +1736,18 @@ class $AyahBookmarksTable extends AyahBookmarks
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'PRIMARY KEY AUTOINCREMENT',
     ),
+  );
+  static const VerificationMeta _riwayahMeta = const VerificationMeta(
+    'riwayah',
+  );
+  @override
+  late final GeneratedColumn<String> riwayah = GeneratedColumn<String>(
+    'riwayah',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('hafs'),
   );
   static const VerificationMeta _surahIdMeta = const VerificationMeta(
     'surahId',
@@ -1131,6 +1822,7 @@ class $AyahBookmarksTable extends AyahBookmarks
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    riwayah,
     surahId,
     ayahNumber,
     pageNumber,
@@ -1152,6 +1844,12 @@ class $AyahBookmarksTable extends AyahBookmarks
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('riwayah')) {
+      context.handle(
+        _riwayahMeta,
+        riwayah.isAcceptableOrUnknown(data['riwayah']!, _riwayahMeta),
+      );
     }
     if (data.containsKey('surah_id')) {
       context.handle(
@@ -1202,7 +1900,7 @@ class $AyahBookmarksTable extends AyahBookmarks
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {surahId, ayahNumber},
+    {riwayah, surahId, ayahNumber},
   ];
   @override
   AyahBookmark map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -1211,6 +1909,10 @@ class $AyahBookmarksTable extends AyahBookmarks
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
+      )!,
+      riwayah: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}riwayah'],
       )!,
       surahId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -1247,6 +1949,7 @@ class $AyahBookmarksTable extends AyahBookmarks
 
 class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   final int id;
+  final String riwayah;
   final int surahId;
   final int ayahNumber;
   final int pageNumber;
@@ -1255,6 +1958,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   final DateTime createdAt;
   const AyahBookmark({
     required this.id,
+    required this.riwayah,
     required this.surahId,
     required this.ayahNumber,
     required this.pageNumber,
@@ -1266,6 +1970,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
+    map['riwayah'] = Variable<String>(riwayah);
     map['surah_id'] = Variable<int>(surahId);
     map['ayah_number'] = Variable<int>(ayahNumber);
     map['page_number'] = Variable<int>(pageNumber);
@@ -1278,6 +1983,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   AyahBookmarksCompanion toCompanion(bool nullToAbsent) {
     return AyahBookmarksCompanion(
       id: Value(id),
+      riwayah: Value(riwayah),
       surahId: Value(surahId),
       ayahNumber: Value(ayahNumber),
       pageNumber: Value(pageNumber),
@@ -1294,6 +2000,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return AyahBookmark(
       id: serializer.fromJson<int>(json['id']),
+      riwayah: serializer.fromJson<String>(json['riwayah']),
       surahId: serializer.fromJson<int>(json['surahId']),
       ayahNumber: serializer.fromJson<int>(json['ayahNumber']),
       pageNumber: serializer.fromJson<int>(json['pageNumber']),
@@ -1307,6 +2014,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
+      'riwayah': serializer.toJson<String>(riwayah),
       'surahId': serializer.toJson<int>(surahId),
       'ayahNumber': serializer.toJson<int>(ayahNumber),
       'pageNumber': serializer.toJson<int>(pageNumber),
@@ -1318,6 +2026,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
 
   AyahBookmark copyWith({
     int? id,
+    String? riwayah,
     int? surahId,
     int? ayahNumber,
     int? pageNumber,
@@ -1326,6 +2035,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
     DateTime? createdAt,
   }) => AyahBookmark(
     id: id ?? this.id,
+    riwayah: riwayah ?? this.riwayah,
     surahId: surahId ?? this.surahId,
     ayahNumber: ayahNumber ?? this.ayahNumber,
     pageNumber: pageNumber ?? this.pageNumber,
@@ -1336,6 +2046,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   AyahBookmark copyWithCompanion(AyahBookmarksCompanion data) {
     return AyahBookmark(
       id: data.id.present ? data.id.value : this.id,
+      riwayah: data.riwayah.present ? data.riwayah.value : this.riwayah,
       surahId: data.surahId.present ? data.surahId.value : this.surahId,
       ayahNumber: data.ayahNumber.present
           ? data.ayahNumber.value
@@ -1353,6 +2064,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   String toString() {
     return (StringBuffer('AyahBookmark(')
           ..write('id: $id, ')
+          ..write('riwayah: $riwayah, ')
           ..write('surahId: $surahId, ')
           ..write('ayahNumber: $ayahNumber, ')
           ..write('pageNumber: $pageNumber, ')
@@ -1366,6 +2078,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
   @override
   int get hashCode => Object.hash(
     id,
+    riwayah,
     surahId,
     ayahNumber,
     pageNumber,
@@ -1378,6 +2091,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
       identical(this, other) ||
       (other is AyahBookmark &&
           other.id == this.id &&
+          other.riwayah == this.riwayah &&
           other.surahId == this.surahId &&
           other.ayahNumber == this.ayahNumber &&
           other.pageNumber == this.pageNumber &&
@@ -1388,6 +2102,7 @@ class AyahBookmark extends DataClass implements Insertable<AyahBookmark> {
 
 class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   final Value<int> id;
+  final Value<String> riwayah;
   final Value<int> surahId;
   final Value<int> ayahNumber;
   final Value<int> pageNumber;
@@ -1396,6 +2111,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   final Value<DateTime> createdAt;
   const AyahBookmarksCompanion({
     this.id = const Value.absent(),
+    this.riwayah = const Value.absent(),
     this.surahId = const Value.absent(),
     this.ayahNumber = const Value.absent(),
     this.pageNumber = const Value.absent(),
@@ -1405,6 +2121,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   });
   AyahBookmarksCompanion.insert({
     this.id = const Value.absent(),
+    this.riwayah = const Value.absent(),
     required int surahId,
     required int ayahNumber,
     required int pageNumber,
@@ -1416,6 +2133,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
        pageNumber = Value(pageNumber);
   static Insertable<AyahBookmark> custom({
     Expression<int>? id,
+    Expression<String>? riwayah,
     Expression<int>? surahId,
     Expression<int>? ayahNumber,
     Expression<int>? pageNumber,
@@ -1425,6 +2143,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (riwayah != null) 'riwayah': riwayah,
       if (surahId != null) 'surah_id': surahId,
       if (ayahNumber != null) 'ayah_number': ayahNumber,
       if (pageNumber != null) 'page_number': pageNumber,
@@ -1436,6 +2155,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
 
   AyahBookmarksCompanion copyWith({
     Value<int>? id,
+    Value<String>? riwayah,
     Value<int>? surahId,
     Value<int>? ayahNumber,
     Value<int>? pageNumber,
@@ -1445,6 +2165,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   }) {
     return AyahBookmarksCompanion(
       id: id ?? this.id,
+      riwayah: riwayah ?? this.riwayah,
       surahId: surahId ?? this.surahId,
       ayahNumber: ayahNumber ?? this.ayahNumber,
       pageNumber: pageNumber ?? this.pageNumber,
@@ -1459,6 +2180,9 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<int>(id.value);
+    }
+    if (riwayah.present) {
+      map['riwayah'] = Variable<String>(riwayah.value);
     }
     if (surahId.present) {
       map['surah_id'] = Variable<int>(surahId.value);
@@ -1485,6 +2209,7 @@ class AyahBookmarksCompanion extends UpdateCompanion<AyahBookmark> {
   String toString() {
     return (StringBuffer('AyahBookmarksCompanion(')
           ..write('id: $id, ')
+          ..write('riwayah: $riwayah, ')
           ..write('surahId: $surahId, ')
           ..write('ayahNumber: $ayahNumber, ')
           ..write('pageNumber: $pageNumber, ')
@@ -3701,6 +4426,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $SurahsTable surahs = $SurahsTable(this);
   late final $AyahsTable ayahs = $AyahsTable(this);
+  late final $WarshAyahsTable warshAyahs = $WarshAyahsTable(this);
   late final $AyahBookmarksTable ayahBookmarks = $AyahBookmarksTable(this);
   late final $TafsirEntriesTable tafsirEntries = $TafsirEntriesTable(this);
   late final $AdhkarCategoriesTable adhkarCategories = $AdhkarCategoriesTable(
@@ -3717,6 +4443,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     surahs,
     ayahs,
+    warshAyahs,
     ayahBookmarks,
     tafsirEntries,
     adhkarCategories,
@@ -3761,6 +4488,24 @@ final class $$SurahsTableReferences
     ).filter((f) => f.surahId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_ayahsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$WarshAyahsTable, List<WarshAyah>>
+  _warshAyahsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.warshAyahs,
+    aliasName: 'surahs__id__warsh_ayahs__surah_id',
+  );
+
+  $$WarshAyahsTableProcessedTableManager get warshAyahsRefs {
+    final manager = $$WarshAyahsTableTableManager(
+      $_db,
+      $_db.warshAyahs,
+    ).filter((f) => f.surahId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_warshAyahsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3858,6 +4603,31 @@ class $$SurahsTableFilterComposer
           }) => $$AyahsTableFilterComposer(
             $db: $db,
             $table: $db.ayahs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> warshAyahsRefs(
+    Expression<bool> Function($$WarshAyahsTableFilterComposer f) f,
+  ) {
+    final $$WarshAyahsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warshAyahs,
+      getReferencedColumn: (t) => t.surahId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarshAyahsTableFilterComposer(
+            $db: $db,
+            $table: $db.warshAyahs,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4014,6 +4784,31 @@ class $$SurahsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> warshAyahsRefs<T extends Object>(
+    Expression<T> Function($$WarshAyahsTableAnnotationComposer a) f,
+  ) {
+    final $$WarshAyahsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warshAyahs,
+      getReferencedColumn: (t) => t.surahId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarshAyahsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warshAyahs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> ayahBookmarksRefs<T extends Object>(
     Expression<T> Function($$AyahBookmarksTableAnnotationComposer a) f,
   ) {
@@ -4080,6 +4875,7 @@ class $$SurahsTableTableManager
           Surah,
           PrefetchHooks Function({
             bool ayahsRefs,
+            bool warshAyahsRefs,
             bool ayahBookmarksRefs,
             bool tafsirEntriesRefs,
           })
@@ -4138,6 +4934,7 @@ class $$SurahsTableTableManager
           prefetchHooksCallback:
               ({
                 ayahsRefs = false,
+                warshAyahsRefs = false,
                 ayahBookmarksRefs = false,
                 tafsirEntriesRefs = false,
               }) {
@@ -4145,6 +4942,7 @@ class $$SurahsTableTableManager
                   db: db,
                   explicitlyWatchedTables: [
                     if (ayahsRefs) db.ayahs,
+                    if (warshAyahsRefs) db.warshAyahs,
                     if (ayahBookmarksRefs) db.ayahBookmarks,
                     if (tafsirEntriesRefs) db.tafsirEntries,
                   ],
@@ -4163,6 +4961,26 @@ class $$SurahsTableTableManager
                               ._ayahsRefsTable(db),
                           managerFromTypedResult: (p0) =>
                               $$SurahsTableReferences(db, table, p0).ayahsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'surah_id',
+                          typedResults: items,
+                        ),
+                      if (warshAyahsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Surah,
+                          $SurahsTable,
+                          WarshAyah,
+                          $WarshAyahsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SurahsTableReferences
+                              ._warshAyahsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SurahsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warshAyahsRefs,
                           currentColumn: 'id',
                           referencedColumn: 'surah_id',
                           typedResults: items,
@@ -4229,6 +5047,7 @@ typedef $$SurahsTableProcessedTableManager =
       Surah,
       PrefetchHooks Function({
         bool ayahsRefs,
+        bool warshAyahsRefs,
         bool ayahBookmarksRefs,
         bool tafsirEntriesRefs,
       })
@@ -4647,9 +5466,445 @@ typedef $$AyahsTableProcessedTableManager =
       Ayah,
       PrefetchHooks Function({bool surahId})
     >;
+typedef $$WarshAyahsTableCreateCompanionBuilder = WarshAyahsCompanion Function({
+  Value<int> id,
+  required int surahId,
+  required int ayahNumber,
+  required int pageNumber,
+  required int juzNumber,
+  required int hizbQuarter,
+  Value<bool> isSajdah,
+  required String textUthmani,
+  Value<String> textSimpleClean,
+  required String textNormalized,
+  Value<String> hafsRefJson,
+});
+typedef $$WarshAyahsTableUpdateCompanionBuilder = WarshAyahsCompanion Function({
+  Value<int> id,
+  Value<int> surahId,
+  Value<int> ayahNumber,
+  Value<int> pageNumber,
+  Value<int> juzNumber,
+  Value<int> hizbQuarter,
+  Value<bool> isSajdah,
+  Value<String> textUthmani,
+  Value<String> textSimpleClean,
+  Value<String> textNormalized,
+  Value<String> hafsRefJson,
+});
+
+final class $$WarshAyahsTableReferences
+    extends BaseReferences<_$AppDatabase, $WarshAyahsTable, WarshAyah> {
+  $$WarshAyahsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SurahsTable _surahIdTable(_$AppDatabase db) =>
+      db.surahs.createAlias('warsh_ayahs__surah_id__surahs__id');
+
+  $$SurahsTableProcessedTableManager get surahId {
+    final $_column = $_itemColumn<int>('surah_id')!;
+
+    final manager = $$SurahsTableTableManager(
+      $_db,
+      $_db.surahs,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_surahIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$WarshAyahsTableFilterComposer
+    extends Composer<_$AppDatabase, $WarshAyahsTable> {
+  $$WarshAyahsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get ayahNumber => $composableBuilder(
+    column: $table.ayahNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pageNumber => $composableBuilder(
+    column: $table.pageNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get juzNumber => $composableBuilder(
+    column: $table.juzNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hizbQuarter => $composableBuilder(
+    column: $table.hizbQuarter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isSajdah => $composableBuilder(
+    column: $table.isSajdah,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get textUthmani => $composableBuilder(
+    column: $table.textUthmani,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get textNormalized => $composableBuilder(
+    column: $table.textNormalized,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hafsRefJson => $composableBuilder(
+    column: $table.hafsRefJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SurahsTableFilterComposer get surahId {
+    final $$SurahsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.surahId,
+      referencedTable: $db.surahs,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SurahsTableFilterComposer(
+            $db: $db,
+            $table: $db.surahs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarshAyahsTableOrderingComposer
+    extends Composer<_$AppDatabase, $WarshAyahsTable> {
+  $$WarshAyahsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get ayahNumber => $composableBuilder(
+    column: $table.ayahNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pageNumber => $composableBuilder(
+    column: $table.pageNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get juzNumber => $composableBuilder(
+    column: $table.juzNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get hizbQuarter => $composableBuilder(
+    column: $table.hizbQuarter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isSajdah => $composableBuilder(
+    column: $table.isSajdah,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get textUthmani => $composableBuilder(
+    column: $table.textUthmani,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get textNormalized => $composableBuilder(
+    column: $table.textNormalized,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hafsRefJson => $composableBuilder(
+    column: $table.hafsRefJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SurahsTableOrderingComposer get surahId {
+    final $$SurahsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.surahId,
+      referencedTable: $db.surahs,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SurahsTableOrderingComposer(
+            $db: $db,
+            $table: $db.surahs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarshAyahsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WarshAyahsTable> {
+  $$WarshAyahsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get ayahNumber => $composableBuilder(
+    column: $table.ayahNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get pageNumber => $composableBuilder(
+    column: $table.pageNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get juzNumber =>
+      $composableBuilder(column: $table.juzNumber, builder: (column) => column);
+
+  GeneratedColumn<int> get hizbQuarter => $composableBuilder(
+    column: $table.hizbQuarter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isSajdah =>
+      $composableBuilder(column: $table.isSajdah, builder: (column) => column);
+
+  GeneratedColumn<String> get textUthmani => $composableBuilder(
+    column: $table.textUthmani,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get textSimpleClean => $composableBuilder(
+    column: $table.textSimpleClean,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get textNormalized => $composableBuilder(
+    column: $table.textNormalized,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get hafsRefJson => $composableBuilder(
+    column: $table.hafsRefJson,
+    builder: (column) => column,
+  );
+
+  $$SurahsTableAnnotationComposer get surahId {
+    final $$SurahsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.surahId,
+      referencedTable: $db.surahs,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SurahsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.surahs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarshAyahsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WarshAyahsTable,
+          WarshAyah,
+          $$WarshAyahsTableFilterComposer,
+          $$WarshAyahsTableOrderingComposer,
+          $$WarshAyahsTableAnnotationComposer,
+          $$WarshAyahsTableCreateCompanionBuilder,
+          $$WarshAyahsTableUpdateCompanionBuilder,
+          (WarshAyah, $$WarshAyahsTableReferences),
+          WarshAyah,
+          PrefetchHooks Function({bool surahId})
+        > {
+  $$WarshAyahsTableTableManager(_$AppDatabase db, $WarshAyahsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WarshAyahsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WarshAyahsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WarshAyahsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> surahId = const Value.absent(),
+                Value<int> ayahNumber = const Value.absent(),
+                Value<int> pageNumber = const Value.absent(),
+                Value<int> juzNumber = const Value.absent(),
+                Value<int> hizbQuarter = const Value.absent(),
+                Value<bool> isSajdah = const Value.absent(),
+                Value<String> textUthmani = const Value.absent(),
+                Value<String> textSimpleClean = const Value.absent(),
+                Value<String> textNormalized = const Value.absent(),
+                Value<String> hafsRefJson = const Value.absent(),
+              }) => WarshAyahsCompanion(
+                id: id,
+                surahId: surahId,
+                ayahNumber: ayahNumber,
+                pageNumber: pageNumber,
+                juzNumber: juzNumber,
+                hizbQuarter: hizbQuarter,
+                isSajdah: isSajdah,
+                textUthmani: textUthmani,
+                textSimpleClean: textSimpleClean,
+                textNormalized: textNormalized,
+                hafsRefJson: hafsRefJson,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int surahId,
+                required int ayahNumber,
+                required int pageNumber,
+                required int juzNumber,
+                required int hizbQuarter,
+                Value<bool> isSajdah = const Value.absent(),
+                required String textUthmani,
+                Value<String> textSimpleClean = const Value.absent(),
+                required String textNormalized,
+                Value<String> hafsRefJson = const Value.absent(),
+              }) => WarshAyahsCompanion.insert(
+                id: id,
+                surahId: surahId,
+                ayahNumber: ayahNumber,
+                pageNumber: pageNumber,
+                juzNumber: juzNumber,
+                hizbQuarter: hizbQuarter,
+                isSajdah: isSajdah,
+                textUthmani: textUthmani,
+                textSimpleClean: textSimpleClean,
+                textNormalized: textNormalized,
+                hafsRefJson: hafsRefJson,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WarshAyahsTable, WarshAyah>(table),
+                  $$WarshAyahsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({surahId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (surahId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.surahId,
+                        referencedTable: $$WarshAyahsTableReferences
+                            ._surahIdTable(db),
+                        referencedColumn: $$WarshAyahsTableReferences
+                            ._surahIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$WarshAyahsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WarshAyahsTable,
+      WarshAyah,
+      $$WarshAyahsTableFilterComposer,
+      $$WarshAyahsTableOrderingComposer,
+      $$WarshAyahsTableAnnotationComposer,
+      $$WarshAyahsTableCreateCompanionBuilder,
+      $$WarshAyahsTableUpdateCompanionBuilder,
+      (WarshAyah, $$WarshAyahsTableReferences),
+      WarshAyah,
+      PrefetchHooks Function({bool surahId})
+    >;
 typedef $$AyahBookmarksTableCreateCompanionBuilder =
     AyahBookmarksCompanion Function({
       Value<int> id,
+      Value<String> riwayah,
       required int surahId,
       required int ayahNumber,
       required int pageNumber,
@@ -4660,6 +5915,7 @@ typedef $$AyahBookmarksTableCreateCompanionBuilder =
 typedef $$AyahBookmarksTableUpdateCompanionBuilder =
     AyahBookmarksCompanion Function({
       Value<int> id,
+      Value<String> riwayah,
       Value<int> surahId,
       Value<int> ayahNumber,
       Value<int> pageNumber,
@@ -4705,6 +5961,11 @@ class $$AyahBookmarksTableFilterComposer
   });
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get riwayah => $composableBuilder(
+    column: $table.riwayah,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4771,6 +6032,11 @@ class $$AyahBookmarksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get riwayah => $composableBuilder(
+    column: $table.riwayah,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get ayahNumber => $composableBuilder(
     column: $table.ayahNumber,
     builder: (column) => ColumnOrderings(column),
@@ -4831,6 +6097,9 @@ class $$AyahBookmarksTableAnnotationComposer
   });
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get riwayah =>
+      $composableBuilder(column: $table.riwayah, builder: (column) => column);
 
   GeneratedColumn<int> get ayahNumber => $composableBuilder(
     column: $table.ayahNumber,
@@ -4904,6 +6173,7 @@ class $$AyahBookmarksTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<String> riwayah = const Value.absent(),
                 Value<int> surahId = const Value.absent(),
                 Value<int> ayahNumber = const Value.absent(),
                 Value<int> pageNumber = const Value.absent(),
@@ -4912,6 +6182,7 @@ class $$AyahBookmarksTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
               }) => AyahBookmarksCompanion(
                 id: id,
+                riwayah: riwayah,
                 surahId: surahId,
                 ayahNumber: ayahNumber,
                 pageNumber: pageNumber,
@@ -4922,6 +6193,7 @@ class $$AyahBookmarksTableTableManager
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<String> riwayah = const Value.absent(),
                 required int surahId,
                 required int ayahNumber,
                 required int pageNumber,
@@ -4930,6 +6202,7 @@ class $$AyahBookmarksTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
               }) => AyahBookmarksCompanion.insert(
                 id: id,
+                riwayah: riwayah,
                 surahId: surahId,
                 ayahNumber: ayahNumber,
                 pageNumber: pageNumber,
@@ -6548,6 +7821,8 @@ class $AppDatabaseManager {
       $$SurahsTableTableManager(_db, _db.surahs);
   $$AyahsTableTableManager get ayahs =>
       $$AyahsTableTableManager(_db, _db.ayahs);
+  $$WarshAyahsTableTableManager get warshAyahs =>
+      $$WarshAyahsTableTableManager(_db, _db.warshAyahs);
   $$AyahBookmarksTableTableManager get ayahBookmarks =>
       $$AyahBookmarksTableTableManager(_db, _db.ayahBookmarks);
   $$TafsirEntriesTableTableManager get tafsirEntries =>

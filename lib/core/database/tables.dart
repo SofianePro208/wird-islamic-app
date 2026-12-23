@@ -32,9 +32,32 @@ class Ayahs extends Table {
   ];
 }
 
-/// Color-coded user bookmarks with optional personal notes.
+/// Quran ayahs in official KFGQPC Warsh (Madani II, 6,214 ayahs) text plus
+/// Hafs reference mapping (`hafsRefJson`) for safe Tafsir lookup.
+class WarshAyahs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get surahId => integer().references(Surahs, #id)();
+  IntColumn get ayahNumber => integer()();
+  IntColumn get pageNumber => integer()();
+  IntColumn get juzNumber => integer()();
+  IntColumn get hizbQuarter => integer()();
+  BoolColumn get isSajdah => boolean().withDefault(const Constant(false))();
+  TextColumn get textUthmani => text()();
+  TextColumn get textSimpleClean => text().withDefault(const Constant(''))();
+  TextColumn get textNormalized => text()();
+  TextColumn get hafsRefJson => text().withDefault(const Constant('[]'))();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {surahId, ayahNumber},
+  ];
+}
+
+/// Color-coded user bookmarks with optional personal notes, scoped per riwayah
+/// so differing Hafs (6,236) and Warsh (6,214) ayah numbers never collide.
 class AyahBookmarks extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get riwayah => text().withDefault(const Constant('hafs'))();
   IntColumn get surahId => integer().references(Surahs, #id)();
   IntColumn get ayahNumber => integer()();
   IntColumn get pageNumber => integer()();
@@ -44,7 +67,7 @@ class AyahBookmarks extends Table {
 
   @override
   List<Set<Column<Object>>> get uniqueKeys => [
-    {surahId, ayahNumber},
+    {riwayah, surahId, ayahNumber},
   ];
 }
 

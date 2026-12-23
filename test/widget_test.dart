@@ -120,24 +120,32 @@ class _FakeQuranRepository implements QuranRepository {
   Future<Result<void>> ensureSeeded() async => const Success<void>(null);
 
   @override
-  Future<Result<QuranIntegrityStats>> getIntegrityStats() async =>
-      const Success<QuranIntegrityStats>(
-        QuranIntegrityStats(
-          surahCount: 114,
-          ayahCount: 6236,
-          pageCount: 604,
-          juzCount: 30,
-          hizbCount: 60,
-          sajdahCount: 15,
-        ),
-      );
+  Future<Result<void>> ensureWarshSeeded() async => const Success<void>(null);
 
   @override
-  Future<Result<List<SurahInfo>>> getSurahs() async =>
-      const Success<List<SurahInfo>>([_fatiha, _tawbah]);
+  Future<Result<QuranIntegrityStats>> getIntegrityStats({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<QuranIntegrityStats>(
+    QuranIntegrityStats(
+      surahCount: 114,
+      ayahCount: 6236,
+      pageCount: 604,
+      juzCount: 30,
+      hizbCount: 60,
+      sajdahCount: 15,
+    ),
+  );
 
   @override
-  Future<Result<MushafPageData>> getPage(int pageNumber) async {
+  Future<Result<List<SurahInfo>>> getSurahs({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<SurahInfo>>([_fatiha, _tawbah]);
+
+  @override
+  Future<Result<MushafPageData>> getPage(
+    int pageNumber, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     if (pageNumber == 187) {
       return const Success<MushafPageData>(
         MushafPageData(
@@ -187,20 +195,26 @@ class _FakeQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<List<AyahEntry>>> getSurahAyahs(int surahId) async =>
-      const Success<List<AyahEntry>>([]);
+  Future<Result<List<AyahEntry>>> getSurahAyahs(
+    int surahId, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<AyahEntry>>([]);
 
   @override
-  Future<Result<List<JuzSummary>>> getJuzList() async =>
-      const Success<List<JuzSummary>>([]);
+  Future<Result<List<JuzSummary>>> getJuzList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<JuzSummary>>([]);
 
   @override
-  Future<Result<List<HizbSummary>>> getHizbList() async =>
-      const Success<List<HizbSummary>>([]);
+  Future<Result<List<HizbSummary>>> getHizbList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<HizbSummary>>([]);
 
   @override
-  Future<Result<List<QuranSearchHit>>> searchAyahs(String query) async =>
-      const Success<List<QuranSearchHit>>([]);
+  Future<Result<List<QuranSearchHit>>> searchAyahs(
+    String query, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<QuranSearchHit>>([]);
 
   @override
   Stream<List<QuranBookmark>> watchBookmarks() =>
@@ -213,6 +227,7 @@ class _FakeQuranRepository implements QuranRepository {
     required int pageNumber,
     required int colorHex,
     String note = '',
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
   }) async => const Success<void>(null);
 
   @override
@@ -223,6 +238,7 @@ class _FakeQuranRepository implements QuranRepository {
   Future<Result<void>> deleteBookmarkByAyah({
     required int surahId,
     required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
   }) async => const Success<void>(null);
 }
 

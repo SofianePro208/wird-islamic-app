@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/adhkar/presentation/adhkar_category_screen.dart';
 import '../../features/adhkar/presentation/adhkar_hub_screen.dart';
 import '../../features/asma_allah/presentation/asma_screen.dart';
+import '../../features/backup/presentation/backup_screen.dart';
+import '../../features/floating_adhkar/presentation/floating_adhkar_screen.dart';
 import '../../features/hadith/presentation/hadith_detail_screen.dart';
 import '../../features/hadith/presentation/hadith_list_screen.dart';
 import '../../features/hadith/presentation/hadith_share_card_screen.dart';
@@ -23,6 +25,8 @@ import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
+import '../../features/widgets_studio/presentation/widget_studio_screen.dart';
+import '../../features/worship_tracker/presentation/worship_tracker_screen.dart';
 import '../../features/zakat/presentation/zakat_screen.dart';
 import 'app_shell.dart';
 
@@ -49,8 +53,12 @@ abstract final class AppRoutes {
   static const String hadithShareCard = '/hadith/share-card';
   static const String asmaAllah = '/asma-allah';
   static const String zakat = '/zakat';
+  static const String worshipTracker = '/worship-tracker';
   static const String settings = '/settings';
   static const String about = '/settings/about';
+  static const String backup = '/settings/backup';
+  static const String floatingAdhkar = '/settings/floating-adhkar';
+  static const String widgetStudio = '/settings/widgets';
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -217,11 +225,35 @@ GoRouter createAppRouter() {
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const AboutScreen(),
                   ),
+                  GoRoute(
+                    path: 'backup',
+                    name: 'backup',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const BackupScreen(),
+                  ),
+                  GoRoute(
+                    path: 'floating-adhkar',
+                    name: 'floatingAdhkar',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const FloatingAdhkarScreen(),
+                  ),
+                  GoRoute(
+                    path: 'widgets',
+                    name: 'widgetStudio',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const WidgetStudioScreen(),
+                  ),
                 ],
               ),
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.worshipTracker,
+        name: 'worshipTracker',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const WorshipTrackerScreen(),
       ),
       GoRoute(
         path: AppRoutes.qibla,

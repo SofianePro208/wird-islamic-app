@@ -242,7 +242,9 @@ class _QuranSearchScreenState extends ConsumerState<QuranSearchScreen> {
                                         hit.textUthmani,
                                         style: TextStyle(
                                           fontFamily:
-                                              AppConstants.quranFontFamily,
+                                              hit.riwayah == QuranRiwayah.warsh
+                                              ? AppConstants.warshFontFamily
+                                              : AppConstants.quranFontFamily,
                                           fontSize: 19,
                                           height: 2.0,
                                           color: theme.colorScheme.onSurface,

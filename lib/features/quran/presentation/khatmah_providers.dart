@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
+import '../../worship_tracker/presentation/worship_providers.dart';
 import '../data/khatmah_repository.dart';
 import '../domain/khatmah_entities.dart';
 import 'quran_providers.dart';
@@ -110,6 +111,9 @@ final class KhatmahController extends Notifier<KhatmahPlan?> {
         completedAt: nextCompleted >= 604 ? today : null,
       ),
     );
+    if (ref.mounted) {
+      ref.read(worshipTrackerProvider.notifier).syncKhatmahWirdDone(today);
+    }
   }
 
   Future<void> setCompletedPages(int pages, {required DateTime today}) async {

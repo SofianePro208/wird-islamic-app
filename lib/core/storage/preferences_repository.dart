@@ -20,6 +20,7 @@ final class SharedPreferencesRepository implements PreferencesRepository {
   final SharedPreferences _prefs;
 
   static const _kThemeMode = 'pref_theme_mode';
+  static const _kThemePalette = 'pref_theme_palette';
   static const _kUiFontScale = 'pref_ui_font_scale';
   static const _kQuranFontScale = 'pref_quran_font_scale';
   static const _kCalculationMethod = 'pref_calculation_method';
@@ -43,6 +44,7 @@ final class SharedPreferencesRepository implements PreferencesRepository {
 
     return UserPreferences(
       themeMode: ThemeModePreference.fromKey(_prefs.getString(_kThemeMode)),
+      themePalette: WirdThemePalette.fromKey(_prefs.getString(_kThemePalette)),
       uiFontScale: uiScale.clamp(
         AppConstants.minUiFontScale,
         AppConstants.maxUiFontScale,
@@ -73,6 +75,7 @@ final class SharedPreferencesRepository implements PreferencesRepository {
   Future<Result<UserPreferences>> save(UserPreferences preferences) async {
     try {
       await _prefs.setString(_kThemeMode, preferences.themeMode.name);
+      await _prefs.setString(_kThemePalette, preferences.themePalette.name);
       await _prefs.setDouble(_kUiFontScale, preferences.uiFontScale);
       await _prefs.setDouble(_kQuranFontScale, preferences.quranFontScale);
       await _prefs.setString(

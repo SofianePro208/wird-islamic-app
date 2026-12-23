@@ -1,0 +1,539 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme/wird_theme.dart';
+import '../../../core/providers/core_providers.dart';
+import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/state_views.dart';
+import '../domain/floating_adhkar_entities.dart';
+import 'floating_adhkar_providers.dart';
+
+/// Complete settings & live preview screen for Android's Floating Adhkar Overlay.
+class FloatingAdhkarScreen extends ConsumerStatefulWidget {
+  const FloatingAdhkarScreen({super.key});
+
+  @override
+  ConsumerState<FloatingAdhkarScreen> createState() =>
+      _FloatingAdhkarScreenState();
+}
+
+class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(floatingAdhkarProvider.notifier).refreshPermission());
+    }
+  }
+
+  Future<void> _pickQuietTime({
+    required bool isStart,
+    required int currentMinutes,
+  }) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: (currentMinutes ~/ 60) % 24,
+        minute: currentMinutes % 60,
+      ),
+      helpText: isStart ? 'بداية ساعات الهدوء' : 'نهاية ساعات الهدوء',
+      cancelText: 'إلغاء',
+      confirmText: 'حفظ',
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    final minutes = picked.hour * 60 + picked.minute;
+    final current = ref.read(floatingAdhkarProvider).config;
+    await ref
+        .read(floatingAdhkarProvider.notifier)
+        .updateConfig(
+          isStart
+              ? current.copyWith(quietStartMinutes: minutes)
+              : current.copyWith(quietEndMinutes: minutes),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final state = ref.watch(floatingAdhkarProvider);
+    final config = state.config;
+    final notifier = ref.read(floatingAdhkarProvider.notifier);
+    final useArabicDigits = ref.watch(
+      userPreferencesProvider.select((p) => p.useArabicDigits),
+    );
+    final previewEntry = config.activeEntries().first;
+
+    String fmtNum(int n) =>
+        ArabicNormalizer.formatNumber(n, useArabicDigits: useArabicDigits);
+
+    String fmtTime(int minutes) {
+      final raw = FloatingAdhkarConfig.formatMinutesOfDay(minutes);
+      return useArabicDigits ? ArabicNormalizer.toArabicDigits(raw) : raw;
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('الأذكار العائمة')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          _PermissionCard(
+            hasPermission: state.hasOverlayPermission,
+            onRequestPermission: () =>
+                unawaited(notifier.openOverlayPermissionSettings()),
+            onRecheck: () => unawaited(notifier.refreshPermission()),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: SwitchListTile(
+              title: Text(
+                'تفعيل الأذكار العائمة فوق التطبيقات',
+                style: theme.textTheme.titleSmall,
+              ),
+              subtitle: Text(
+                config.enabled
+                    ? 'تظهر كل ${fmtNum(config.intervalMinutes)} دقيقة لمدة ${fmtNum(config.durationSeconds)} ثوانٍ'
+                    : 'موقوفة حالياً ولا تستهلك البطارية',
+                style: theme.textTheme.bodySmall,
+              ),
+              value: config.enabled,
+              onChanged: (enabled) async {
+                final ok = await notifier.setEnabled(enabled: enabled);
+                if (!context.mounted) {
+                  return;
+                }
+                if (enabled && !ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'يرجى منح إذن «الظهور فوق التطبيقات الأخرى» أولاً لتفعيل الأذكار العائمة.',
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          const WirdSectionHeader(title: 'معاينة البطاقة العائمة'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [ext.heroGradientStart, ext.heroGradientEnd],
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+              ),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              children: [
+                Opacity(
+                  opacity: config.opacity,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0E2B24),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: const Color(0xFFD9B873).withValues(alpha: 0.72),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'وِرد • ${previewEntry.category.labelAr}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: const Color(0xFFE3BE62),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: Color(0xFFCCDFD9),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          previewEntry.text,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15 * config.fontScale,
+                            fontWeight: FontWeight.w600,
+                            height: 1.55,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'اضغط للتالي • اسحب للإغلاق',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: const Color(0xFFAECBC2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: ext.heroGradientStart,
+                    ),
+                    onPressed: () async {
+                      final shown = await notifier.previewNow();
+                      if (!context.mounted) {
+                        return;
+                      }
+                      if (!shown) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'لم يتوفر إذن العرض فوق التطبيقات (أو الجهاز غير أندرويد).',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.visibility_rounded),
+                    label: const Text('معاينة الذكر العائم الآن'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const WirdSectionHeader(title: 'تخصيص التوقيت والمظهر'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'معدل الظهور (بالدقائق)',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final minutes in kFloatingDhikrIntervals)
+                        ChoiceChip(
+                          label: Text('كل ${fmtNum(minutes)} د'),
+                          selected: config.intervalMinutes == minutes,
+                          onSelected: (_) => unawaited(
+                            notifier.updateConfig(
+                              config.copyWith(intervalMinutes: minutes),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  _ValueRow(
+                    label: 'مدة بقاء البطاقة',
+                    value: '${fmtNum(config.durationSeconds)} ثوانٍ',
+                  ),
+                  Slider(
+                    value: config.durationSeconds.toDouble(),
+                    min: 5,
+                    max: 20,
+                    divisions: 15,
+                    onChanged: (v) => unawaited(
+                      notifier.updateConfig(
+                        config.copyWith(durationSeconds: v.round()),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('موضع الظهور', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<FloatingDhikrPosition>(
+                      segments: FloatingDhikrPosition.values
+                          .map(
+                            (pos) => ButtonSegment<FloatingDhikrPosition>(
+                              value: pos,
+                              label: Text(switch (pos) {
+                                FloatingDhikrPosition.top => 'أعلى',
+                                FloatingDhikrPosition.center => 'وسط',
+                                FloatingDhikrPosition.bottom => 'أسفل',
+                              }),
+                            ),
+                          )
+                          .toList(growable: false),
+                      selected: {config.position},
+                      onSelectionChanged: (sel) => unawaited(
+                        notifier.updateConfig(
+                          config.copyWith(position: sel.first),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  _ValueRow(
+                    label: 'حجم الخط العائم',
+                    value: '${fmtNum((config.fontScale * 100).round())}%',
+                  ),
+                  Slider(
+                    value: config.fontScale,
+                    min: 0.8,
+                    max: 1.4,
+                    divisions: 12,
+                    onChanged: (v) => unawaited(
+                      notifier.updateConfig(config.copyWith(fontScale: v)),
+                    ),
+                  ),
+                  _ValueRow(
+                    label: 'درجة وضوح البطاقة',
+                    value: '${fmtNum((config.opacity * 100).round())}%',
+                  ),
+                  Slider(
+                    value: config.opacity,
+                    min: 0.4,
+                    divisions: 12,
+                    onChanged: (v) => unawaited(
+                      notifier.updateConfig(config.copyWith(opacity: v)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const WirdSectionHeader(title: 'التصنيفات وساعات الهدوء'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'تصنيفات الأذكار المعروضة',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final cat in FloatingDhikrCategory.values)
+                        FilterChip(
+                          label: Text(cat.labelAr),
+                          selected: config.categories.contains(cat),
+                          onSelected: (_) =>
+                              unawaited(notifier.toggleCategory(cat)),
+                        ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'ساعات الهدوء (إيقاف أثناء النوم)',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    subtitle: Text(
+                      config.quietHoursEnabled
+                          ? 'تُوقَف الأذكار تلقائياً من ${fmtTime(config.quietStartMinutes)} إلى ${fmtTime(config.quietEndMinutes)}'
+                          : 'تعمل الأذكار على مدار الساعة',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    value: config.quietHoursEnabled,
+                    onChanged: (enabled) => unawaited(
+                      notifier.updateConfig(
+                        config.copyWith(quietHoursEnabled: enabled),
+                      ),
+                    ),
+                  ),
+                  if (config.quietHoursEnabled) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => unawaited(
+                            _pickQuietTime(
+                              isStart: true,
+                              currentMinutes: config.quietStartMinutes,
+                            ),
+                          ),
+                          icon: const Icon(Icons.bedtime_outlined, size: 18),
+                          label: Text(
+                            'من ${fmtTime(config.quietStartMinutes)}',
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => unawaited(
+                            _pickQuietTime(
+                              isStart: false,
+                              currentMinutes: config.quietEndMinutes,
+                            ),
+                          ),
+                          icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                          label: Text('إلى ${fmtTime(config.quietEndMinutes)}'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PermissionCard extends StatelessWidget {
+  const _PermissionCard({
+    required this.hasPermission,
+    required this.onRequestPermission,
+    required this.onRecheck,
+  });
+
+  final bool hasPermission;
+  final VoidCallback onRequestPermission;
+  final VoidCallback onRecheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = hasPermission
+        ? theme.colorScheme.primary
+        : theme.colorScheme.tertiary;
+
+    return Card(
+      color: hasPermission
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
+          : theme.colorScheme.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  hasPermission
+                      ? Icons.verified_user_rounded
+                      : Icons.layers_outlined,
+                  color: accent,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hasPermission
+                            ? 'إذن الظهور فوق التطبيقات مفعّل'
+                            : 'مطلوب إذن الظهور فوق التطبيقات الأخرى',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: hasPermission ? accent : null,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        hasPermission
+                            ? 'يمكن للتطبيق عرض بطاقة الذكر دون إزعاج أو تعطيل استخدام هاتفك.'
+                            : 'تسمح هذه الصلاحية بإظهار بطاقة ذكر صغيرة فوق التطبيقات الأخرى، ويمكنك إيقافها أو سحبها لإغلاقها في أي لحظة.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (!hasPermission) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: onRequestPermission,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('فتح إعدادات الإذن'),
+                  ),
+                  TextButton.icon(
+                    onPressed: onRecheck,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('تحديث الحالة'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ValueRow extends StatelessWidget {
+  const _ValueRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -35,6 +35,7 @@ final class ParsedAyahRow {
     required this.textUthmani,
     required this.textSimpleClean,
     required this.textNormalized,
+    this.hafsRefJson = '[]',
   });
 
   final int surahId;
@@ -46,6 +47,7 @@ final class ParsedAyahRow {
   final String textUthmani;
   final String textSimpleClean;
   final String textNormalized;
+  final String hafsRefJson;
 }
 
 /// Complete seed bundle produced inside a background [Isolate].
@@ -85,6 +87,12 @@ ParsedQuranSeed parseQuranSeedBytes(Uint8List rawBytes) {
   final ayahs = List<ParsedAyahRow>.generate(rawAyahs.length, (i) {
     final m = rawAyahs[i] as Map<String, dynamic>;
     final simpleClean = m['c'] as String;
+    final rawHr = m['hr'];
+    final hafsRefJson = rawHr is List
+        ? jsonEncode(rawHr)
+        : rawHr is num
+        ? jsonEncode(<int>[rawHr.toInt()])
+        : '[]';
     return ParsedAyahRow(
       surahId: (m['s'] as num).toInt(),
       ayahNumber: (m['a'] as num).toInt(),
@@ -95,6 +103,7 @@ ParsedQuranSeed parseQuranSeedBytes(Uint8List rawBytes) {
       textUthmani: m['u'] as String,
       textSimpleClean: simpleClean,
       textNormalized: ArabicNormalizer.normalizeForSearch(simpleClean),
+      hafsRefJson: hafsRefJson,
     );
   }, growable: false);
 

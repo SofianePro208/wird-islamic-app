@@ -82,6 +82,34 @@ final class WirdPlatformBridge {
     }
   }
 
+  /// Launches Android SAF CreateDocument dialog to save a JSON backup file.
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required String content,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'saveBackupFile',
+        <String, String>{'fileName': fileName, 'content': content},
+      );
+      return ok ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Launches Android SAF OpenDocument picker and returns the UTF-8 JSON text
+  /// or `null` when canceled by the user.
+  Future<String?> pickBackupFile() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    return _channel.invokeMethod<String>('pickBackupFile');
+  }
+
   /// Pushes a 7-day prayer + Hijri snapshot to Android SharedPreferences so
   /// home-screen widgets stay autonomous across prayer transitions and reboots.
   Future<void> updateHomeWidgets({
@@ -169,5 +197,90 @@ final class WirdPlatformBridge {
       'useArabicDigits': useArabicDigits,
       'days': dayEntries,
     };
+  }
+
+  /// Checks whether Android `SYSTEM_ALERT_WINDOW` ("draw over other apps") is granted.
+  Future<bool> hasOverlayPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('hasOverlayPermission') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Opens the Android system screen for granting `SYSTEM_ALERT_WINDOW` permission.
+  Future<bool> requestOverlayPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Persists floating adhkar settings natively and schedules/cancels the alarm.
+  Future<bool> configureFloatingAdhkar(Map<String, Object> payload) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'configureFloatingAdhkar',
+            payload,
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Immediately renders a live preview of the floating Dhikr overlay card.
+  Future<bool> previewFloatingAdhkar(Map<String, Object> payload) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'previewFloatingAdhkar',
+            payload,
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Pushes daily ayah, adhkar pool, Hijri/occasion, and Khatmah data to Android widgets.
+  Future<void> updateExtraWidgetsSnapshot(Map<String, Object?> payload) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('updateExtraWidgetsSnapshot', payload);
+    } on Object {
+      // Safe no-op in tests or unsupported platforms.
+    }
+  }
+
+  /// Saves custom rounded-bitmap colors/opacity and refreshes all 6 Android widgets.
+  Future<bool> applyWidgetStyle(Map<String, Object> stylePayload) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'applyWidgetStyle',
+            stylePayload,
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
   }
 }

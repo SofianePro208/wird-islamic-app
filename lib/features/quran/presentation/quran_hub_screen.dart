@@ -196,11 +196,19 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
                 ),
                 _BookmarksTab(
                   useArabicDigits: prefs.useArabicDigits,
-                  onOpenBookmark: (bookmark) => _openReader(
-                    page: bookmark.pageNumber,
-                    surahId: bookmark.surahId,
-                    ayahNumber: bookmark.ayahNumber,
-                  ),
+                  onOpenBookmark: (bookmark) async {
+                    if (ref.read(quranRiwayahProvider) != bookmark.riwayah) {
+                      await ref
+                          .read(quranRiwayahProvider.notifier)
+                          .setRiwayah(bookmark.riwayah);
+                    }
+                    if (!context.mounted) return;
+                    _openReader(
+                      page: bookmark.pageNumber,
+                      surahId: bookmark.surahId,
+                      ayahNumber: bookmark.ayahNumber,
+                    );
+                  },
                 ),
               ],
             ),
@@ -661,6 +669,7 @@ class _BookmarksTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final ext = context.wirdColors;
     final bookmarksAsync = ref.watch(quranBookmarksProvider);
 
     return bookmarksAsync.when(
@@ -717,6 +726,23 @@ class _BookmarksTab extends ConsumerWidget {
                               style: theme.textTheme.titleSmall,
                             ),
                           ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ext.subtleBadgeSurface,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              bm.riwayah == QuranRiwayah.warsh ? 'ورش' : 'حفص',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                           IconButton(
                             tooltip: 'حذف العلامة',
                             visualDensity: VisualDensity.compact,
@@ -749,7 +775,9 @@ class _BookmarksTab extends ConsumerWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: AppConstants.quranFontFamily,
+                          fontFamily: bm.riwayah == QuranRiwayah.warsh
+                              ? AppConstants.warshFontFamily
+                              : AppConstants.quranFontFamily,
                           fontSize: 17,
                           height: 1.9,
                           color: theme.colorScheme.onSurface,

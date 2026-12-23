@@ -23,6 +23,7 @@ enum QuranSearchIndexMode { fts5, fts4, likeFallback }
   tables: [
     Surahs,
     Ayahs,
+    WarshAyahs,
     AyahBookmarks,
     TafsirEntries,
     AdhkarCategories,
@@ -38,16 +39,21 @@ class AppDatabase extends _$AppDatabase {
 
   final bool _usesLocalFile;
   QuranSearchIndexMode _searchIndexMode = QuranSearchIndexMode.likeFallback;
+  QuranSearchIndexMode _warshSearchIndexMode =
+      QuranSearchIndexMode.likeFallback;
 
   /// Whether this instance is backed by the on-device SQLite file rather than
   /// an injected test executor (such as `NativeDatabase.memory()`).
   bool get usesLocalFile => _usesLocalFile;
 
-  /// Currently active search backend for Quran ayahs.
+  /// Currently active search backend for Hafs Quran ayahs.
   QuranSearchIndexMode get searchIndexMode => _searchIndexMode;
 
+  /// Currently active search backend for Warsh Quran ayahs.
+  QuranSearchIndexMode get warshSearchIndexMode => _warshSearchIndexMode;
+
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -55,13 +61,19 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       await _ensureStandardIndexes();
       await ensureQuranSearchIndex();
+      await ensureWarshSearchIndex();
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(ayahs, ayahs.textSimpleClean);
       }
+      if (from < 3) {
+        await m.createTable(warshAyahs);
+        await _migrateBookmarksToRiwayah();
+      }
       await _ensureStandardIndexes();
       await ensureQuranSearchIndex();
+      await ensureWarshSearchIndex();
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
@@ -69,6 +81,33 @@ class AppDatabase extends _$AppDatabase {
       await _detectExistingSearchIndex();
     },
   );
+
+  /// Safely rebuilds `ayah_bookmarks` preserving every v2 bookmark as `'hafs'`
+  /// under the new `UNIQUE(riwayah, surah_id, ayah_number)` constraint.
+  Future<void> _migrateBookmarksToRiwayah() async {
+    await customStatement(
+      'ALTER TABLE ayah_bookmarks RENAME TO _ayah_bookmarks_old;',
+    );
+    await customStatement('''
+      CREATE TABLE ayah_bookmarks (
+        id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+        riwayah TEXT NOT NULL DEFAULT 'hafs',
+        surah_id INTEGER NOT NULL REFERENCES surahs (id),
+        ayah_number INTEGER NOT NULL,
+        page_number INTEGER NOT NULL,
+        color_hex INTEGER NOT NULL DEFAULT 4279196749,
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)),
+        UNIQUE (riwayah, surah_id, ayah_number)
+      );
+    ''');
+    await customStatement('''
+      INSERT INTO ayah_bookmarks (id, riwayah, surah_id, ayah_number, page_number, color_hex, note, created_at)
+      SELECT id, 'hafs', surah_id, ayah_number, page_number, color_hex, note, created_at
+      FROM _ayah_bookmarks_old;
+    ''');
+    await customStatement('DROP TABLE _ayah_bookmarks_old;');
+  }
 
   Future<void> _ensureStandardIndexes() async {
     await customStatement(
@@ -84,6 +123,18 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS idx_ayahs_normalized ON ayahs(text_normalized);',
     );
     await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_warsh_page ON warsh_ayahs(page_number);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_warsh_juz ON warsh_ayahs(juz_number);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_warsh_hizb ON warsh_ayahs(hizb_quarter);',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_warsh_normalized ON warsh_ayahs(text_normalized);',
+    );
+    await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_tafsir_lookup '
       'ON tafsir_entries(edition_slug, surah_id, ayah_number);',
     );
@@ -93,9 +144,9 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<QuranSearchIndexMode?> _inspectExistingFtsTable() async {
+  Future<QuranSearchIndexMode?> _inspectFtsTable(String tableName) async {
     final rows = await customSelect(
-      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ayahs_fts';",
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '$tableName';",
     ).get();
     if (rows.isEmpty) {
       return null;
@@ -113,80 +164,104 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _detectExistingSearchIndex() async {
     try {
       _searchIndexMode =
-          await _inspectExistingFtsTable() ?? QuranSearchIndexMode.likeFallback;
+          await _inspectFtsTable('ayahs_fts') ??
+          QuranSearchIndexMode.likeFallback;
+      _warshSearchIndexMode =
+          await _inspectFtsTable('warsh_ayahs_fts') ??
+          QuranSearchIndexMode.likeFallback;
     } on Object {
       _searchIndexMode = QuranSearchIndexMode.likeFallback;
+      _warshSearchIndexMode = QuranSearchIndexMode.likeFallback;
     }
   }
 
-  /// Ensures the best available Quran search index (`FTS5` -> `FTS4` ->
-  /// indexed `LIKE`) and optionally rebuilds it after seeding `ayahs`.
-  Future<QuranSearchIndexMode> ensureQuranSearchIndex({
-    bool rebuild = false,
+  Future<QuranSearchIndexMode> _ensureFtsIndex({
+    required String ftsTable,
+    required String contentTable,
+    required bool rebuild,
   }) async {
     await _ensureStandardIndexes();
 
-    final existing = await _inspectExistingFtsTable();
+    final existing = await _inspectFtsTable(ftsTable);
     if (existing != null) {
       if (!rebuild) {
-        _searchIndexMode = existing;
         return existing;
       }
       try {
         await customStatement(
-          "INSERT INTO ayahs_fts(ayahs_fts) VALUES('rebuild');",
+          "INSERT INTO $ftsTable($ftsTable) VALUES('rebuild');",
         );
-        _searchIndexMode = existing;
         return existing;
       } on Object {
-        // Existing virtual table is unreadable/incompatible; recreate below.
-        await _safeDropFts();
+        await _safeDropFts(ftsTable);
       }
     }
 
     // Attempt 1: FTS5 (fastest prefix & phrase ranking).
     try {
       await customStatement(
-        'CREATE VIRTUAL TABLE IF NOT EXISTS ayahs_fts '
-        'USING fts5(text_normalized, content=ayahs, content_rowid=id);',
+        'CREATE VIRTUAL TABLE IF NOT EXISTS $ftsTable '
+        'USING fts5(text_normalized, content=$contentTable, content_rowid=id);',
       );
       if (rebuild) {
         await customStatement(
-          "INSERT INTO ayahs_fts(ayahs_fts) VALUES('rebuild');",
+          "INSERT INTO $ftsTable($ftsTable) VALUES('rebuild');",
         );
       }
-      _searchIndexMode = QuranSearchIndexMode.fts5;
-      return _searchIndexMode;
+      return QuranSearchIndexMode.fts5;
     } on Object {
-      await _safeDropFts();
+      await _safeDropFts(ftsTable);
     }
 
     // Attempt 2: FTS4 (built into virtually all Android SQLite builds).
     try {
       await customStatement(
-        'CREATE VIRTUAL TABLE IF NOT EXISTS ayahs_fts '
-        'USING fts4(text_normalized, content="ayahs");',
+        'CREATE VIRTUAL TABLE IF NOT EXISTS $ftsTable '
+        'USING fts4(text_normalized, content="$contentTable");',
       );
       if (rebuild) {
         await customStatement(
-          "INSERT INTO ayahs_fts(ayahs_fts) VALUES('rebuild');",
+          "INSERT INTO $ftsTable($ftsTable) VALUES('rebuild');",
         );
       }
-      _searchIndexMode = QuranSearchIndexMode.fts4;
-      return _searchIndexMode;
+      return QuranSearchIndexMode.fts4;
     } on Object {
-      await _safeDropFts();
+      await _safeDropFts(ftsTable);
     }
 
     // Attempt 3: Guaranteed safe fallback over indexed `text_normalized`.
-    _searchIndexMode = QuranSearchIndexMode.likeFallback;
+    return QuranSearchIndexMode.likeFallback;
+  }
+
+  /// Ensures the best available Hafs Quran search index (`FTS5` -> `FTS4` ->
+  /// indexed `LIKE`) and optionally rebuilds it after seeding `ayahs`.
+  Future<QuranSearchIndexMode> ensureQuranSearchIndex({
+    bool rebuild = false,
+  }) async {
+    _searchIndexMode = await _ensureFtsIndex(
+      ftsTable: 'ayahs_fts',
+      contentTable: 'ayahs',
+      rebuild: rebuild,
+    );
     return _searchIndexMode;
   }
 
-  /// Drops `ayahs_fts` silently if supported and marks fallback mode if needed.
-  Future<void> _safeDropFts() async {
+  /// Ensures the best available Warsh Quran search index (`FTS5` -> `FTS4` ->
+  /// indexed `LIKE`) independently from Hafs.
+  Future<QuranSearchIndexMode> ensureWarshSearchIndex({
+    bool rebuild = false,
+  }) async {
+    _warshSearchIndexMode = await _ensureFtsIndex(
+      ftsTable: 'warsh_ayahs_fts',
+      contentTable: 'warsh_ayahs',
+      rebuild: rebuild,
+    );
+    return _warshSearchIndexMode;
+  }
+
+  Future<void> _safeDropFts(String tableName) async {
     try {
-      await customStatement('DROP TABLE IF EXISTS ayahs_fts;');
+      await customStatement('DROP TABLE IF EXISTS $tableName;');
     } on Object {
       // Ignore drop errors when a virtual-table module is missing.
     }
@@ -195,6 +270,11 @@ class AppDatabase extends _$AppDatabase {
   /// Updates the cached mode when a runtime `MATCH` query degrades gracefully.
   void markSearchFallback() {
     _searchIndexMode = QuranSearchIndexMode.likeFallback;
+  }
+
+  /// Updates the cached Warsh search mode on runtime `MATCH` fallback.
+  void markWarshSearchFallback() {
+    _warshSearchIndexMode = QuranSearchIndexMode.likeFallback;
   }
 
   /// Deletes the local SQLite database file and WAL/SHM sidecars so a retry

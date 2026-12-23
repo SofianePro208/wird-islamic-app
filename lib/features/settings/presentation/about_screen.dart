@@ -114,6 +114,12 @@ class AboutScreen extends StatelessWidget {
                 ),
                 Divider(),
                 _AttributionTile(
+                  title: 'مصحف رواية ورش عن نافع (KFGQPC v10)',
+                  subtitle: 'النص القرآني والخط (warsh.10.ttf) من مجمع الملك فهد لطباعة المصحف الشريف عبر thetruetruth/quran-data-kfgqpc، مع مرجع ترقيم حفص للتفسير عبر iptvchecker/content-quran-json (CC BY-SA 4.0).',
+                  url: 'https://qurancomplex.gov.sa/en/techquran/dev/',
+                ),
+                Divider(),
+                _AttributionTile(
                   title: 'القبلة والتقويم الهجري',
                   subtitle: 'تصحيح الانحراف المغناطيسي عبر نموذج NOAA WMM2025 (true_compass) وتحويل تقويم أم القرى (hijri_core).',
                   url:

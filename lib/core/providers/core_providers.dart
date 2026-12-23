@@ -72,6 +72,10 @@ final class UserPreferencesNotifier extends Notifier<UserPreferences> {
     return _commit(state.copyWith(themeMode: mode));
   }
 
+  Future<Failure?> setThemePalette(WirdThemePalette palette) {
+    return _commit(state.copyWith(themePalette: palette));
+  }
+
   Future<Failure?> setUiFontScale(double scale) {
     return _commit(state.copyWith(uiFontScale: scale));
   }

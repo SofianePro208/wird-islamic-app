@@ -4,6 +4,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/storage/user_preferences.dart';
 import '../data/drift_quran_repository.dart';
 import '../domain/quran_entities.dart';
 import '../domain/quran_repository.dart';
@@ -11,6 +12,35 @@ import '../domain/quran_repository.dart';
 final quranRepositoryProvider = Provider<QuranRepository>((ref) {
   return DriftQuranRepository(db: ref.watch(appDatabaseProvider));
 });
+
+/// Persists active Mushaf narration (`hafs` default or `warsh`).
+///
+/// Switching to Warsh automatically sets audio preference to Warsh so audio
+/// recitation stays naturally aligned in Surah mode with zero 404 mismatches.
+final class QuranRiwayahNotifier extends Notifier<QuranRiwayah> {
+  static const _kKey = 'quran_riwayah';
+
+  @override
+  QuranRiwayah build() {
+    final saved = ref.watch(sharedPreferencesProvider).getString(_kKey);
+    return QuranRiwayah.fromKey(saved);
+  }
+
+  Future<void> setRiwayah(QuranRiwayah riwayah) async {
+    state = riwayah;
+    await ref.read(sharedPreferencesProvider).setString(_kKey, riwayah.name);
+    if (riwayah == QuranRiwayah.warsh) {
+      await ref
+          .read(userPreferencesProvider.notifier)
+          .setAudioRiwayah(AudioRiwayahPreference.warsh);
+    }
+  }
+}
+
+final quranRiwayahProvider =
+    NotifierProvider<QuranRiwayahNotifier, QuranRiwayah>(
+      QuranRiwayahNotifier.new,
+    );
 
 /// Returns true when [cause] looks like a SQLite corruption, schema, lock,
 /// or incomplete database file error that can be fixed by recreating the DB.
@@ -118,9 +148,29 @@ final quranSeedProvider = AsyncNotifierProvider<QuranSeedNotifier, void>(
   QuranSeedNotifier.new,
 );
 
-final surahsProvider = FutureProvider<List<SurahInfo>>((ref) async {
+/// Lazily seeds the official KFGQPC Warsh v10 dataset (6,214 ayahs) once
+/// requested so Hafs-only users incur zero startup overhead.
+final quranWarshSeedProvider = FutureProvider<void>((ref) async {
   await ref.watch(quranSeedProvider.future);
-  final result = await ref.watch(quranRepositoryProvider).getSurahs();
+  final result = await ref.watch(quranRepositoryProvider).ensureWarshSeeded();
+  result.when(success: (_) {}, failure: (failure) => throw failure);
+});
+
+final activeQuranSeedProvider = FutureProvider<void>((ref) async {
+  final riwayah = ref.watch(quranRiwayahProvider);
+  if (riwayah == QuranRiwayah.warsh) {
+    await ref.watch(quranWarshSeedProvider.future);
+  } else {
+    await ref.watch(quranSeedProvider.future);
+  }
+});
+
+final surahsProvider = FutureProvider<List<SurahInfo>>((ref) async {
+  final riwayah = ref.watch(quranRiwayahProvider);
+  await ref.watch(activeQuranSeedProvider.future);
+  final result = await ref
+      .watch(quranRepositoryProvider)
+      .getSurahs(riwayah: riwayah);
   return result.when(
     success: (data) => data,
     failure: (failure) => throw failure,
@@ -128,8 +178,11 @@ final surahsProvider = FutureProvider<List<SurahInfo>>((ref) async {
 });
 
 final juzListProvider = FutureProvider<List<JuzSummary>>((ref) async {
-  await ref.watch(quranSeedProvider.future);
-  final result = await ref.watch(quranRepositoryProvider).getJuzList();
+  final riwayah = ref.watch(quranRiwayahProvider);
+  await ref.watch(activeQuranSeedProvider.future);
+  final result = await ref
+      .watch(quranRepositoryProvider)
+      .getJuzList(riwayah: riwayah);
   return result.when(
     success: (data) => data,
     failure: (failure) => throw failure,
@@ -137,8 +190,11 @@ final juzListProvider = FutureProvider<List<JuzSummary>>((ref) async {
 });
 
 final hizbListProvider = FutureProvider<List<HizbSummary>>((ref) async {
-  await ref.watch(quranSeedProvider.future);
-  final result = await ref.watch(quranRepositoryProvider).getHizbList();
+  final riwayah = ref.watch(quranRiwayahProvider);
+  await ref.watch(activeQuranSeedProvider.future);
+  final result = await ref
+      .watch(quranRepositoryProvider)
+      .getHizbList(riwayah: riwayah);
   return result.when(
     success: (data) => data,
     failure: (failure) => throw failure,
@@ -149,8 +205,11 @@ final mushafPageProvider = FutureProvider.family<MushafPageData, int>((
   ref,
   pageNumber,
 ) async {
-  await ref.watch(quranSeedProvider.future);
-  final result = await ref.watch(quranRepositoryProvider).getPage(pageNumber);
+  final riwayah = ref.watch(quranRiwayahProvider);
+  await ref.watch(activeQuranSeedProvider.future);
+  final result = await ref
+      .watch(quranRepositoryProvider)
+      .getPage(pageNumber, riwayah: riwayah);
   return result.when(
     success: (data) => data,
     failure: (failure) => throw failure,
@@ -272,8 +331,9 @@ final class QuranSearchNotifier extends Notifier<QuranSearchState> {
     }
 
     state = QuranSearchState(query: trimmed, isLoading: true);
+    final riwayah = ref.read(quranRiwayahProvider);
     try {
-      await ref.read(quranSeedProvider.future);
+      await ref.read(activeQuranSeedProvider.future);
     } on Failure catch (failure) {
       if (!ref.mounted || generation != _generation) {
         return;
@@ -281,7 +341,9 @@ final class QuranSearchNotifier extends Notifier<QuranSearchState> {
       state = QuranSearchState(query: trimmed, failure: failure);
       return;
     }
-    final result = await ref.read(quranRepositoryProvider).searchAyahs(trimmed);
+    final result = await ref
+        .read(quranRepositoryProvider)
+        .searchAyahs(trimmed, riwayah: riwayah);
 
     if (!ref.mounted || generation != _generation) {
       return;
@@ -310,13 +372,17 @@ final quranSearchProvider =
 
 /// Small convenience helper for bookmark mutations with failure surfacing.
 final quranBookmarkActionsProvider = Provider<QuranBookmarkActions>((ref) {
-  return QuranBookmarkActions(ref.watch(quranRepositoryProvider));
+  return QuranBookmarkActions(
+    ref.watch(quranRepositoryProvider),
+    ref.watch(quranRiwayahProvider),
+  );
 });
 
 final class QuranBookmarkActions {
-  const QuranBookmarkActions(this._repo);
+  const QuranBookmarkActions(this._repo, this._defaultRiwayah);
 
   final QuranRepository _repo;
+  final QuranRiwayah _defaultRiwayah;
 
   Future<Result<void>> save({
     required int surahId,
@@ -324,6 +390,7 @@ final class QuranBookmarkActions {
     required int pageNumber,
     required int colorHex,
     String note = '',
+    QuranRiwayah? riwayah,
   }) {
     return _repo.saveBookmark(
       surahId: surahId,
@@ -331,6 +398,7 @@ final class QuranBookmarkActions {
       pageNumber: pageNumber,
       colorHex: colorHex,
       note: note,
+      riwayah: riwayah ?? _defaultRiwayah,
     );
   }
 
@@ -339,7 +407,12 @@ final class QuranBookmarkActions {
   Future<Result<void>> deleteByAyah({
     required int surahId,
     required int ayahNumber,
+    QuranRiwayah? riwayah,
   }) {
-    return _repo.deleteBookmarkByAyah(surahId: surahId, ayahNumber: ayahNumber);
+    return _repo.deleteBookmarkByAyah(
+      surahId: surahId,
+      ayahNumber: ayahNumber,
+      riwayah: riwayah ?? _defaultRiwayah,
+    );
   }
 }

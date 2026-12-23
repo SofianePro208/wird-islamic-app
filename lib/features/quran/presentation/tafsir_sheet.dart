@@ -39,11 +39,17 @@ class _TafsirBottomSheet extends ConsumerWidget {
     final ext = context.wirdColors;
     final prefs = ref.watch(userPreferencesProvider);
     final activeSlug = ref.watch(activeTafsirSlugProvider);
+    final tafsirAyahNumber =
+        (ayah.riwayah == QuranRiwayah.warsh &&
+            ayah.hafsRefAyahs != null &&
+            ayah.hafsRefAyahs!.isNotEmpty)
+        ? ayah.hafsRefAyahs!.first
+        : ayah.ayahNumber;
     final verseAsync = ref.watch(
       verseTafsirProvider((
         editionSlug: activeSlug,
         surahId: ayah.surahId,
-        ayahNumber: ayah.ayahNumber,
+        ayahNumber: tafsirAyahNumber,
       )),
     );
     final statuses =
@@ -54,6 +60,10 @@ class _TafsirBottomSheet extends ConsumerWidget {
 
     final ayahLabel = ArabicNormalizer.formatNumber(
       ayah.ayahNumber,
+      useArabicDigits: prefs.useArabicDigits,
+    );
+    final hafsAyahLabel = ArabicNormalizer.formatNumber(
+      tafsirAyahNumber,
       useArabicDigits: prefs.useArabicDigits,
     );
 
@@ -70,9 +80,22 @@ class _TafsirBottomSheet extends ConsumerWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'تفسير سورة ${ayah.surahNameAr} • آية $ayahLabel',
-                      style: theme.textTheme.titleMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'تفسير سورة ${ayah.surahNameAr} • آية $ayahLabel',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        if (ayah.riwayah == QuranRiwayah.warsh &&
+                            tafsirAyahNumber != ayah.ayahNumber)
+                          Text(
+                            'الموافق لترقيم التفسير (حفص): آية $hafsAyahLabel',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: ext.goldAccent,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   TextButton.icon(
@@ -131,7 +154,9 @@ class _TafsirBottomSheet extends ConsumerWidget {
                       ayah.textUthmani,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontFamily: AppConstants.quranFontFamily,
+                        fontFamily: ayah.riwayah == QuranRiwayah.warsh
+                            ? AppConstants.warshFontFamily
+                            : AppConstants.quranFontFamily,
                         fontSize: 20 * prefs.quranFontScale.clamp(0.85, 1.35),
                         height: 2.0,
                         color: ext.mushafText,

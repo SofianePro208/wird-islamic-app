@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:drift/drift.dart';
@@ -18,13 +19,28 @@ Future<ParsedQuranSeed> _parseInIsolate(Uint8List rawBytes) {
   return Isolate.run(() => parseQuranSeedBytes(rawBytes));
 }
 
-/// Offline Drift + SQLite implementation of [QuranRepository].
-///
-/// Seeds the complete Tanzil Uthmani v1.1 display text and Simple Clean search
-/// index inside a background [Isolate] plus a single atomic database transaction
-/// on first launch, then builds the best available search backend (`FTS5` ->
-/// `FTS4` -> indexed `LIKE` fallback) so seeding never fails on devices lacking
-/// optional SQLite virtual-table modules.
+List<int>? _decodeHafsRef(String? raw) {
+  if (raw == null || raw.isEmpty || raw == '[]') {
+    return null;
+  }
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is List) {
+      final list = decoded
+          .whereType<num>()
+          .map((e) => e.toInt())
+          .where((v) => v > 0)
+          .toList(growable: false);
+      return list.isEmpty ? null : list;
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+
+/// Offline Drift + SQLite implementation of [QuranRepository] supporting both
+/// Hafs (Tanzil Uthmani v1.1, 6,236 ayahs) and Warsh (KFGQPC v10, 6,214 ayahs).
 final class DriftQuranRepository implements QuranRepository {
   DriftQuranRepository({required this._db, AssetBundle? assetBundle})
     : _assetBundle = assetBundle ?? rootBundle;
@@ -33,7 +49,15 @@ final class DriftQuranRepository implements QuranRepository {
   final AssetBundle _assetBundle;
 
   static const String seedAssetPath = 'assets/data/quran_seed.json';
+  static const String warshSeedAssetPath = 'assets/data/quran_warsh.json';
   Completer<Result<void>>? _seedingCompleter;
+  Completer<Result<void>>? _warshSeedingCompleter;
+
+  String _ayahTableFor(QuranRiwayah riwayah) =>
+      riwayah == QuranRiwayah.warsh ? 'warsh_ayahs' : 'ayahs';
+
+  String _ftsTableFor(QuranRiwayah riwayah) =>
+      riwayah == QuranRiwayah.warsh ? 'warsh_ayahs_fts' : 'ayahs_fts';
 
   @override
   Future<Result<void>> ensureSeeded() async {
@@ -57,7 +81,6 @@ final class DriftQuranRepository implements QuranRepository {
 
       if (existingAyahs == QuranConstants.totalAyahs &&
           existingSurahs == QuranConstants.totalSurahs) {
-        // Check if existing rows from a prior schema v1 need textSimpleClean backfill.
         final missingCleanRow = await _db
             .customSelect(
               "SELECT COUNT(*) AS cnt FROM ayahs WHERE text_simple_clean = '';",
@@ -92,7 +115,6 @@ final class DriftQuranRepository implements QuranRepository {
       }
 
       await _db.transaction(() async {
-        // Only clear Quran text tables if re-seeding; preserve bookmarks if schema matched.
         final preserveBookmarks = existingSurahs == QuranConstants.totalSurahs;
         if (!preserveBookmarks) {
           await _db.delete(_db.ayahBookmarks).go();
@@ -137,7 +159,6 @@ final class DriftQuranRepository implements QuranRepository {
         });
       });
 
-      // Build/rebuild outside the data transaction using FTS5 -> FTS4 -> LIKE fallback.
       await _db.ensureQuranSearchIndex(rebuild: true);
 
       const ok = Success<void>(null);
@@ -161,8 +182,105 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<QuranIntegrityStats>> getIntegrityStats() async {
+  Future<Result<void>> ensureWarshSeeded() async {
+    final inFlight = _warshSeedingCompleter;
+    if (inFlight != null) {
+      return inFlight.future;
+    }
+
+    final completer = Completer<Result<void>>();
+    _warshSeedingCompleter = completer;
+
     try {
+      // Surahs table must exist first because warsh_ayahs references surahs(id).
+      final hafsReady = await ensureSeeded();
+      if (hafsReady.isFailure) {
+        completer.complete(hafsReady);
+        return hafsReady;
+      }
+
+      final countRow = await _db
+          .customSelect('SELECT COUNT(*) AS cnt FROM warsh_ayahs;')
+          .getSingle();
+      if (countRow.read<int>('cnt') == QuranConstants.totalWarshAyahs) {
+        const ok = Success<void>(null);
+        completer.complete(ok);
+        return ok;
+      }
+
+      final byteData = await _assetBundle.load(warshSeedAssetPath);
+      final rawBytes = Uint8List.fromList(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
+      );
+
+      final parsed = await _parseInIsolate(rawBytes);
+
+      if (parsed.surahs.length != QuranConstants.totalSurahs ||
+          parsed.ayahs.length != QuranConstants.totalWarshAyahs) {
+        const err = Err<void>(
+          StorageFailure(
+            code: 'warsh_seed_corrupted',
+            message: 'تعذّر التحقق من سلامة بيانات مصحف ورش المدمجة.',
+          ),
+        );
+        completer.complete(err);
+        return err;
+      }
+
+      await _db.transaction(() async {
+        await _db.delete(_db.warshAyahs).go();
+        await _db.batch((batch) {
+          batch.insertAll(
+            _db.warshAyahs,
+            parsed.ayahs.map(
+              (a) => WarshAyahsCompanion.insert(
+                surahId: a.surahId,
+                ayahNumber: a.ayahNumber,
+                pageNumber: a.pageNumber,
+                juzNumber: a.juzNumber,
+                hizbQuarter: a.hizbQuarter,
+                isSajdah: Value(a.isSajdah),
+                textUthmani: a.textUthmani,
+                textSimpleClean: Value(a.textSimpleClean),
+                textNormalized: a.textNormalized,
+                hafsRefJson: Value(a.hafsRefJson),
+              ),
+            ),
+          );
+        });
+      });
+
+      await _db.ensureWarshSearchIndex(rebuild: true);
+
+      const ok = Success<void>(null);
+      completer.complete(ok);
+      return ok;
+    } on Object catch (error, stackTrace) {
+      final topTrace = stackTrace.toString().split('\n').take(6).join('\n');
+      final cause = topTrace.isEmpty ? error : '$error\n$topTrace';
+      final err = Err<void>(
+        StorageFailure(
+          code: 'warsh_seed_failed',
+          message: 'تعذّر تهيئة بيانات رواية ورش عن نافع محلياً.',
+          cause: cause,
+        ),
+      );
+      completer.complete(err);
+      return err;
+    } finally {
+      _warshSeedingCompleter = null;
+    }
+  }
+
+  @override
+  Future<Result<QuranIntegrityStats>> getIntegrityStats({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
+    try {
+      final table = _ayahTableFor(riwayah);
       final row = await _db.customSelect('''
         SELECT
           (SELECT COUNT(*) FROM surahs) AS surah_count,
@@ -171,7 +289,7 @@ final class DriftQuranRepository implements QuranRepository {
           COUNT(DISTINCT juz_number) AS juz_count,
           COUNT(DISTINCT ((hizb_quarter - 1) / 4) + 1) AS hizb_count,
           SUM(CASE WHEN is_sajdah = 1 THEN 1 ELSE 0 END) AS sajdah_count
-        FROM ayahs;
+        FROM $table;
       ''').getSingle();
 
       return Success<QuranIntegrityStats>(
@@ -190,8 +308,40 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<List<SurahInfo>>> getSurahs() async {
+  Future<Result<List<SurahInfo>>> getSurahs({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
+      if (riwayah == QuranRiwayah.warsh) {
+        final rows = await _db.customSelect('''
+          SELECT
+            s.id,
+            s.name_ar,
+            s.name_translit,
+            s.revelation_type,
+            COUNT(w.id) AS ayah_count,
+            MIN(w.page_number) AS start_page
+          FROM surahs s
+          JOIN warsh_ayahs w ON w.surah_id = s.id
+          GROUP BY s.id, s.name_ar, s.name_translit, s.revelation_type
+          ORDER BY s.id ASC;
+        ''').get();
+        return Success<List<SurahInfo>>(
+          rows
+              .map(
+                (r) => SurahInfo(
+                  id: r.read<int>('id'),
+                  nameAr: r.read<String>('name_ar'),
+                  nameTranslit: r.read<String>('name_translit'),
+                  revelationType: r.read<String>('revelation_type'),
+                  ayahCount: r.read<int>('ayah_count'),
+                  startPage: r.read<int>('start_page'),
+                ),
+              )
+              .toList(growable: false),
+        );
+      }
+
       final rows = await (_db.select(
         _db.surahs,
       )..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
@@ -215,17 +365,32 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<MushafPageData>> getPage(int pageNumber) async {
+  Future<Result<MushafPageData>> getPage(
+    int pageNumber, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
       final clampedPage = pageNumber.clamp(1, QuranConstants.totalPages);
+      final isWarsh = riwayah == QuranRiwayah.warsh;
+      final table = _ayahTableFor(riwayah);
+      final extraCol = isWarsh ? ', a.hafs_ref_json' : '';
+      final countExpr = isWarsh
+          ? '(SELECT COUNT(*) FROM warsh_ayahs wc WHERE wc.surah_id = a.surah_id)'
+          : 's.ayah_count';
+      final startPageExpr = isWarsh
+          ? '(SELECT MIN(wp.page_number) FROM warsh_ayahs wp WHERE wp.surah_id = a.surah_id)'
+          : 's.start_page';
+
       final rows = await _db
           .customSelect(
             '''
         SELECT
           a.id, a.surah_id, a.ayah_number, a.page_number, a.juz_number,
-          a.hizb_quarter, a.is_sajdah, a.text_uthmani, a.text_simple_clean,
-          s.name_ar, s.name_translit, s.revelation_type, s.ayah_count, s.start_page
-        FROM ayahs a
+          a.hizb_quarter, a.is_sajdah, a.text_uthmani, a.text_simple_clean$extraCol,
+          s.name_ar, s.name_translit, s.revelation_type,
+          $countExpr AS ayah_count,
+          $startPageExpr AS start_page
+        FROM $table a
         JOIN surahs s ON s.id = a.surah_id
         WHERE a.page_number = ?
         ORDER BY a.surah_id ASC, a.ayah_number ASC;
@@ -272,6 +437,10 @@ final class DriftQuranRepository implements QuranRepository {
             isSajdah: row.read<int>('is_sajdah') == 1,
             textUthmani: row.read<String>('text_uthmani'),
             textSimpleClean: row.read<String>('text_simple_clean'),
+            riwayah: riwayah,
+            hafsRefAyahs: isWarsh
+                ? _decodeHafsRef(row.readNullable<String>('hafs_ref_json'))
+                : null,
           ),
         );
       }
@@ -292,16 +461,22 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<List<AyahEntry>>> getSurahAyahs(int surahId) async {
+  Future<Result<List<AyahEntry>>> getSurahAyahs(
+    int surahId, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
+      final isWarsh = riwayah == QuranRiwayah.warsh;
+      final table = _ayahTableFor(riwayah);
+      final extraCol = isWarsh ? ', a.hafs_ref_json' : '';
       final rows = await _db
           .customSelect(
             '''
         SELECT
           a.id, a.surah_id, a.ayah_number, a.page_number, a.juz_number,
-          a.hizb_quarter, a.is_sajdah, a.text_uthmani, a.text_simple_clean,
+          a.hizb_quarter, a.is_sajdah, a.text_uthmani, a.text_simple_clean$extraCol,
           s.name_ar
-        FROM ayahs a
+        FROM $table a
         JOIN surahs s ON s.id = a.surah_id
         WHERE a.surah_id = ?
         ORDER BY a.ayah_number ASC;
@@ -323,6 +498,10 @@ final class DriftQuranRepository implements QuranRepository {
               isSajdah: row.read<int>('is_sajdah') == 1,
               textUthmani: row.read<String>('text_uthmani'),
               textSimpleClean: row.read<String>('text_simple_clean'),
+              riwayah: riwayah,
+              hafsRefAyahs: isWarsh
+                  ? _decodeHafsRef(row.readNullable<String>('hafs_ref_json'))
+                  : null,
             ),
           )
           .toList(growable: false);
@@ -334,8 +513,11 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<List<JuzSummary>>> getJuzList() async {
+  Future<Result<List<JuzSummary>>> getJuzList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
+      final table = _ayahTableFor(riwayah);
       final rows = await _db.customSelect('''
         SELECT
           a.juz_number,
@@ -343,11 +525,11 @@ final class DriftQuranRepository implements QuranRepository {
           a.surah_id,
           s.name_ar,
           a.ayah_number
-        FROM ayahs a
+        FROM $table a
         JOIN surahs s ON s.id = a.surah_id
         INNER JOIN (
           SELECT juz_number, MIN(id) AS first_id
-          FROM ayahs
+          FROM $table
           GROUP BY juz_number
         ) g ON a.id = g.first_id
         ORDER BY a.juz_number ASC;
@@ -372,8 +554,11 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   @override
-  Future<Result<List<HizbSummary>>> getHizbList() async {
+  Future<Result<List<HizbSummary>>> getHizbList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
+      final table = _ayahTableFor(riwayah);
       final rows = await _db.customSelect('''
         SELECT
           ((a.hizb_quarter - 1) / 4) + 1 AS hizb_number,
@@ -382,11 +567,11 @@ final class DriftQuranRepository implements QuranRepository {
           a.surah_id,
           s.name_ar,
           a.ayah_number
-        FROM ayahs a
+        FROM $table a
         JOIN surahs s ON s.id = a.surah_id
         INNER JOIN (
           SELECT ((hizb_quarter - 1) / 4) + 1 AS hizb_num, MIN(id) AS first_id
-          FROM ayahs
+          FROM $table
           GROUP BY hizb_num
         ) g ON a.id = g.first_id
         ORDER BY hizb_number ASC;
@@ -437,15 +622,12 @@ final class DriftQuranRepository implements QuranRepository {
   }
 
   /// Builds a safe FTS4 MATCH expression over normalized Arabic tokens.
-  ///
-  /// Uses unquoted prefix tokens because older Android SQLite FTS4 builds can
-  /// reject quoted prefix syntax (`"word"*`).
   static String buildFts4Query(String rawInput) {
     final tokens = extractNormalizedTokens(rawInput);
     return tokens.map((token) => '$token*').join(' ');
   }
 
-  QuranSearchHit _mapSearchRow(QueryRow r) {
+  QuranSearchHit _mapSearchRow(QueryRow r, QuranRiwayah riwayah) {
     return QuranSearchHit(
       surahId: r.read<int>('surah_id'),
       surahNameAr: r.read<String>('name_ar'),
@@ -454,10 +636,15 @@ final class DriftQuranRepository implements QuranRepository {
       juzNumber: r.read<int>('juz_number'),
       textUthmani: r.read<String>('text_uthmani'),
       textSimpleClean: r.read<String>('text_simple_clean'),
+      riwayah: riwayah,
     );
   }
 
-  Future<List<QuranSearchHit>> _searchAyahsWithLike(List<String> tokens) async {
+  Future<List<QuranSearchHit>> _searchAyahsWithLike(
+    List<String> tokens,
+    QuranRiwayah riwayah,
+  ) async {
+    final table = _ayahTableFor(riwayah);
     final whereClauses = List<String>.filled(
       tokens.length,
       'a.text_normalized LIKE ?',
@@ -475,30 +662,36 @@ final class DriftQuranRepository implements QuranRepository {
         a.juz_number,
         a.text_uthmani,
         a.text_simple_clean
-      FROM ayahs a
+      FROM $table a
       JOIN surahs s ON s.id = a.surah_id
       WHERE $whereClauses
       ORDER BY a.surah_id ASC, a.ayah_number ASC
       LIMIT 120;
       ''', variables: variables).get();
 
-    return rows.map(_mapSearchRow).toList(growable: false);
+    return rows.map((r) => _mapSearchRow(r, riwayah)).toList(growable: false);
   }
 
   @override
-  Future<Result<List<QuranSearchHit>>> searchAyahs(String query) async {
+  Future<Result<List<QuranSearchHit>>> searchAyahs(
+    String query, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
     try {
       final tokens = extractNormalizedTokens(query);
       if (tokens.isEmpty) {
         return const Success<List<QuranSearchHit>>(<QuranSearchHit>[]);
       }
 
-      final mode = _db.searchIndexMode;
+      final isWarsh = riwayah == QuranRiwayah.warsh;
+      final mode = isWarsh ? _db.warshSearchIndexMode : _db.searchIndexMode;
       if (mode == QuranSearchIndexMode.likeFallback) {
-        final hits = await _searchAyahsWithLike(tokens);
+        final hits = await _searchAyahsWithLike(tokens, riwayah);
         return Success<List<QuranSearchHit>>(hits);
       }
 
+      final table = _ayahTableFor(riwayah);
+      final ftsTable = _ftsTableFor(riwayah);
       final ftsQuery = mode == QuranSearchIndexMode.fts5
           ? buildFtsQuery(query)
           : buildFts4Query(query);
@@ -515,10 +708,10 @@ final class DriftQuranRepository implements QuranRepository {
             a.juz_number,
             a.text_uthmani,
             a.text_simple_clean
-          FROM ayahs_fts f
-          JOIN ayahs a ON a.id = f.rowid
+          FROM $ftsTable f
+          JOIN $table a ON a.id = f.rowid
           JOIN surahs s ON s.id = a.surah_id
-          WHERE ayahs_fts MATCH ?
+          WHERE $ftsTable MATCH ?
           ORDER BY a.surah_id ASC, a.ayah_number ASC
           LIMIT 120;
           ''',
@@ -526,12 +719,17 @@ final class DriftQuranRepository implements QuranRepository {
             )
             .get();
 
-        final hits = rows.map(_mapSearchRow).toList(growable: false);
+        final hits = rows
+            .map((r) => _mapSearchRow(r, riwayah))
+            .toList(growable: false);
         return Success<List<QuranSearchHit>>(hits);
       } on Object {
-        // Degrade transparently to indexed LIKE search if virtual table fails.
-        _db.markSearchFallback();
-        final hits = await _searchAyahsWithLike(tokens);
+        if (isWarsh) {
+          _db.markWarshSearchFallback();
+        } else {
+          _db.markSearchFallback();
+        }
+        final hits = await _searchAyahsWithLike(tokens, riwayah);
         return Success<List<QuranSearchHit>>(hits);
       }
     } on Object catch (error, stackTrace) {
@@ -552,20 +750,31 @@ final class DriftQuranRepository implements QuranRepository {
       '''
       SELECT
         b.id,
+        b.riwayah,
         b.surah_id,
         s.name_ar,
         b.ayah_number,
         b.page_number,
         b.color_hex,
         b.note,
-        a.text_uthmani,
+        CASE
+          WHEN b.riwayah = 'warsh' AND w.text_uthmani IS NOT NULL THEN w.text_uthmani
+          ELSE COALESCE(a.text_uthmani, '')
+        END AS text_uthmani,
         b.created_at
       FROM ayah_bookmarks b
       JOIN surahs s ON s.id = b.surah_id
-      JOIN ayahs a ON a.surah_id = b.surah_id AND a.ayah_number = b.ayah_number
+      LEFT JOIN ayahs a
+        ON b.riwayah = 'hafs'
+        AND a.surah_id = b.surah_id
+        AND a.ayah_number = b.ayah_number
+      LEFT JOIN warsh_ayahs w
+        ON b.riwayah = 'warsh'
+        AND w.surah_id = b.surah_id
+        AND w.ayah_number = b.ayah_number
       ORDER BY b.created_at DESC, b.id DESC;
       ''',
-      readsFrom: {_db.ayahBookmarks, _db.surahs, _db.ayahs},
+      readsFrom: {_db.ayahBookmarks, _db.surahs, _db.ayahs, _db.warshAyahs},
     );
 
     return query.watch().map(
@@ -573,6 +782,7 @@ final class DriftQuranRepository implements QuranRepository {
           .map(
             (r) => QuranBookmark(
               id: r.read<int>('id'),
+              riwayah: QuranRiwayah.fromKey(r.read<String>('riwayah')),
               surahId: r.read<int>('surah_id'),
               surahNameAr: r.read<String>('name_ar'),
               ayahNumber: r.read<int>('ayah_number'),
@@ -594,12 +804,14 @@ final class DriftQuranRepository implements QuranRepository {
     required int pageNumber,
     required int colorHex,
     String note = '',
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
   }) async {
     try {
       await _db
           .into(_db.ayahBookmarks)
           .insert(
             AyahBookmarksCompanion.insert(
+              riwayah: Value(riwayah.name),
               surahId: surahId,
               ayahNumber: ayahNumber,
               pageNumber: pageNumber,
@@ -612,7 +824,11 @@ final class DriftQuranRepository implements QuranRepository {
                 note: Value(note.trim()),
                 pageNumber: Value(pageNumber),
               ),
-              target: [_db.ayahBookmarks.surahId, _db.ayahBookmarks.ayahNumber],
+              target: [
+                _db.ayahBookmarks.riwayah,
+                _db.ayahBookmarks.surahId,
+                _db.ayahBookmarks.ayahNumber,
+              ],
             ),
           );
       return const Success<void>(null);
@@ -641,10 +857,14 @@ final class DriftQuranRepository implements QuranRepository {
   Future<Result<void>> deleteBookmarkByAyah({
     required int surahId,
     required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
   }) async {
     try {
       await (_db.delete(_db.ayahBookmarks)..where(
-            (t) => t.surahId.equals(surahId) & t.ayahNumber.equals(ayahNumber),
+            (t) =>
+                t.riwayah.equals(riwayah.name) &
+                t.surahId.equals(surahId) &
+                t.ayahNumber.equals(ayahNumber),
           ))
           .go();
       return const Success<void>(null);

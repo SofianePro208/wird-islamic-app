@@ -1,9 +1,26 @@
 import 'package:flutter/foundation.dart';
 
+/// Supported Mushaf text narrations (offline bundled).
+enum QuranRiwayah {
+  hafs('حفص عن عاصم'),
+  warsh('ورش عن نافع');
+
+  const QuranRiwayah(this.labelAr);
+  final String labelAr;
+
+  static QuranRiwayah fromKey(String? key) {
+    return QuranRiwayah.values.firstWhere(
+      (r) => r.name == key,
+      orElse: () => QuranRiwayah.hafs,
+    );
+  }
+}
+
 /// Shared constants for authentic Quran display and Basmalah rules.
 abstract final class QuranConstants {
   static const int totalSurahs = 114;
   static const int totalAyahs = 6236;
+  static const int totalWarshAyahs = 6214;
   static const int totalPages = 604;
   static const int totalJuz = 30;
   static const int totalHizbs = 60;
@@ -11,17 +28,27 @@ abstract final class QuranConstants {
   static const int totalSajdahs = 15;
 
   /// Verbatim Tanzil Uthmani v1.1 Basmalah displayed as an independent header
-  /// before Ayah 1 for every surah except Al-Fatihah (1) and At-Tawbah (9).
+  /// before Ayah 1 for Hafs except Al-Fatihah (1) and At-Tawbah (9).
   static const String basmalahUthmani =
       'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 
+  /// Verbatim KFGQPC Warsh v10 Basmalah displayed before Ayah 1 for Warsh
+  /// including Al-Fatihah (1), excluding At-Tawbah (9).
+  static const String basmalahWarsh =
+      'بِسْمِ اِ۬للَّهِ اِ۬لرَّحْمَٰنِ اِ۬لرَّحِيمِ';
+
   /// Returns `true` when [surahId] should display an independent Basmalah
-  /// banner above Ayah 1.
+  /// banner above Ayah 1 for [riwayah].
   ///
-  /// - Surah 1 (Al-Fatihah): Basmalah IS Ayah 1, so no separate header.
-  /// - Surah 9 (At-Tawbah): No Basmalah is displayed at all.
-  /// - All other 112 surahs: Separate header before Ayah 1.
-  static bool showBasmalahHeader(int surahId) => surahId != 1 && surahId != 9;
+  /// - Hafs: Surah 1 counts Basmalah as Ayah 1; Surah 9 omits it; others show it.
+  /// - Warsh (Madani II): Basmalah is NOT Ayah 1 in Surah 1, so it is shown as
+  ///   a standalone header in Surahs 1..8 and 10..114, and NEVER in Surah 9.
+  static bool showBasmalahHeader(
+    int surahId, {
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) => riwayah == QuranRiwayah.warsh
+      ? surahId != 9
+      : (surahId != 1 && surahId != 9);
 }
 
 /// Supported Quran reading layouts.
@@ -103,6 +130,8 @@ final class AyahEntry {
     required this.isSajdah,
     required this.textUthmani,
     required this.textSimpleClean,
+    this.riwayah = QuranRiwayah.hafs,
+    this.hafsRefAyahs,
   });
 
   final int id;
@@ -115,6 +144,8 @@ final class AyahEntry {
   final bool isSajdah;
   final String textUthmani;
   final String textSimpleClean;
+  final QuranRiwayah riwayah;
+  final List<int>? hafsRefAyahs;
 
   int get hizbNumber => ((hizbQuarter - 1) ~/ 4) + 1;
 }
@@ -191,6 +222,7 @@ final class QuranBookmark {
     required this.note,
     required this.textUthmani,
     required this.createdAt,
+    this.riwayah = QuranRiwayah.hafs,
   });
 
   final int id;
@@ -202,9 +234,10 @@ final class QuranBookmark {
   final String note;
   final String textUthmani;
   final DateTime createdAt;
+  final QuranRiwayah riwayah;
 }
 
-/// Search match returned by SQLite FTS5 over normalized Simple Clean text.
+/// Search match returned by SQLite FTS5/FTS4/LIKE over normalized Simple Clean text.
 @immutable
 final class QuranSearchHit {
   const QuranSearchHit({
@@ -215,6 +248,7 @@ final class QuranSearchHit {
     required this.juzNumber,
     required this.textUthmani,
     required this.textSimpleClean,
+    this.riwayah = QuranRiwayah.hafs,
   });
 
   final int surahId;
@@ -224,6 +258,7 @@ final class QuranSearchHit {
   final int juzNumber;
   final String textUthmani;
   final String textSimpleClean;
+  final QuranRiwayah riwayah;
 }
 
 /// Quantitative integrity summary used by automated verification tests.

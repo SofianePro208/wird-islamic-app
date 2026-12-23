@@ -4,4 +4,12 @@
     <string name="wird_widget_compact_desc">يعرض الصلاة القادمة ووقتها والعداد التنازلي والمدينة الحالية.</string>
     <string name="wird_widget_expanded_label">وِرد — مواقيت اليوم والتاريخ</string>
     <string name="wird_widget_expanded_desc">يعرض التاريخ الهجري والميلادي والصلاة القادمة وجدول الصلوات الخمس.</string>
+    <string name="wird_widget_ayah_label">وِرد — آية اليوم</string>
+    <string name="wird_widget_ayah_desc">تعرض آية متجددة يومياً بالخط العثماني وتفتحها مباشرة في المصحف.</string>
+    <string name="wird_widget_adhkar_label">وِرد — أذكار متجددة</string>
+    <string name="wird_widget_adhkar_desc">تعرض أذكاراً متنوعة مع زر تحديث فوري مباشرة من الشاشة الرئيسية.</string>
+    <string name="wird_widget_hijri_label">وِرد — التقويم الهجري والمناسبة</string>
+    <string name="wird_widget_hijri_desc">يعرض التاريخ الهجري والميلادي مع أقرب مناسبة إسلامية قادمة.</string>
+    <string name="wird_widget_khatmah_label">وِرد — تقدم الختمة اليومية</string>
+    <string name="wird_widget_khatmah_desc">يعرض نسبة إنجاز ختمة القرآن وزر فتح ورد اليوم مباشرة.</string>
 </resources>

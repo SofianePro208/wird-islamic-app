@@ -36,6 +36,7 @@ dependencies:
   true_compass: ^0.0.3
   sensors_plus: ^7.1.1
   hijri_core: ^1.1.0
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:
@@ -66,4 +67,8 @@ flutter:
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran-Regular.ttf
+          weight: 400
+    - family: KFGQPCWarsh
+      fonts:
+        - asset: assets/fonts/KFGQPCWarsh-Regular.ttf
           weight: 400

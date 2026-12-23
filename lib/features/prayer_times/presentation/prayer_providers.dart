@@ -483,6 +483,19 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
 
   Future<bool> openDeviceLocationServices() =>
       ref.read(locationRepositoryProvider).openLocationSettings();
+
+  /// Re-schedules Adhan alarms, smart reminders, and Android Home Screen
+  /// widgets immediately after restoring user data from a backup file.
+  Future<void> rescheduleNotifications() async {
+    final prefs = ref.read(userPreferencesProvider);
+    await _syncNotificationsAndWidgets(
+      settings: state.settings,
+      method: prefs.calculationMethod,
+      madhab: prefs.madhab,
+      useArabicDigits: prefs.useArabicDigits,
+      hijriOffsetDays: prefs.hijriOffsetDays,
+    );
+  }
 }
 
 final prayerTimesProvider =

@@ -190,10 +190,12 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
     final prefs = ref.watch(userPreferencesProvider);
     final readingMode = ref.watch(quranReadingModeProvider);
     final paperStyle = ref.watch(quranPaperStyleProvider);
+    final activeRiwayah = ref.watch(quranRiwayahProvider);
     final bookmarks =
         ref.watch(quranBookmarksProvider).asData?.value ?? const [];
     final bookmarkMap = <String, QuranBookmark>{
-      for (final b in bookmarks) '${b.surahId}:${b.ayahNumber}': b,
+      for (final b in bookmarks)
+        if (b.riwayah == activeRiwayah) '${b.surahId}:${b.ayahNumber}': b,
     };
 
     final audioSnapshot = ref.watch(audioSnapshotProvider).asData?.value;
@@ -583,14 +585,21 @@ class _MushafPageContentState extends State<_MushafPageContent> {
                 textColor: widget.textColor,
                 useArabicDigits: widget.useArabicDigits,
               ),
-              if (QuranConstants.showBasmalahHeader(segment.first.surahId))
+              if (QuranConstants.showBasmalahHeader(
+                segment.first.surahId,
+                riwayah: segment.first.riwayah,
+              ))
                 Padding(
                   padding: const EdgeInsets.only(top: 10, bottom: 8),
                   child: Text(
-                    QuranConstants.basmalahUthmani,
+                    segment.first.riwayah == QuranRiwayah.warsh
+                        ? QuranConstants.basmalahWarsh
+                        : QuranConstants.basmalahUthmani,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: AppConstants.quranFontFamily,
+                      fontFamily: segment.first.riwayah == QuranRiwayah.warsh
+                          ? AppConstants.warshFontFamily
+                          : AppConstants.quranFontFamily,
                       fontSize: 21 * widget.quranFontScale.clamp(0.85, 1.35),
                       height: 1.9,
                       color: widget.textColor,
@@ -603,7 +612,9 @@ class _MushafPageContentState extends State<_MushafPageContent> {
               textDirection: TextDirection.rtl,
               text: TextSpan(
                 style: TextStyle(
-                  fontFamily: AppConstants.quranFontFamily,
+                  fontFamily: segment.first.riwayah == QuranRiwayah.warsh
+                      ? AppConstants.warshFontFamily
+                      : AppConstants.quranFontFamily,
                   fontSize: 22 * widget.quranFontScale,
                   height: 2.15,
                   color: widget.textColor,
@@ -747,14 +758,21 @@ class _AyahListContent extends StatelessWidget {
                 textColor: textColor,
                 useArabicDigits: useArabicDigits,
               ),
-              if (QuranConstants.showBasmalahHeader(surahHeader.id))
+              if (QuranConstants.showBasmalahHeader(
+                surahHeader.id,
+                riwayah: ayah.riwayah,
+              ))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Text(
-                    QuranConstants.basmalahUthmani,
+                    ayah.riwayah == QuranRiwayah.warsh
+                        ? QuranConstants.basmalahWarsh
+                        : QuranConstants.basmalahUthmani,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: AppConstants.quranFontFamily,
+                      fontFamily: ayah.riwayah == QuranRiwayah.warsh
+                          ? AppConstants.warshFontFamily
+                          : AppConstants.quranFontFamily,
                       fontSize: 21 * quranFontScale.clamp(0.85, 1.35),
                       height: 1.9,
                       color: textColor,
@@ -845,7 +863,9 @@ class _AyahListContent extends StatelessWidget {
                             Text(
                               displayed,
                               style: TextStyle(
-                                fontFamily: AppConstants.quranFontFamily,
+                                fontFamily: ayah.riwayah == QuranRiwayah.warsh
+                                    ? AppConstants.warshFontFamily
+                                    : AppConstants.quranFontFamily,
                                 fontSize: 22 * quranFontScale,
                                 height: 2.1,
                                 color: isHidden
@@ -999,8 +1019,10 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
             Text(
               ayah.textUthmani,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AppConstants.quranFontFamily,
+              style: TextStyle(
+                fontFamily: ayah.riwayah == QuranRiwayah.warsh
+                    ? AppConstants.warshFontFamily
+                    : AppConstants.quranFontFamily,
                 fontSize: 21,
                 height: 2.0,
               ),
@@ -1019,9 +1041,15 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () {
-                      final reciter = QuranReciter.byId(
+                      final selectedReciter = QuranReciter.byId(
                         ref.read(selectedReciterIdProvider),
                       );
+                      final useWarshAudio =
+                          ayah.riwayah == QuranRiwayah.warsh &&
+                          selectedReciter.supportsAyahByAyah;
+                      final reciter = useWarshAudio
+                          ? QuranReciter.byId('yassen_warsh')
+                          : selectedReciter;
                       final surahs =
                           ref.read(surahsProvider).asData?.value ?? const [];
                       final totalAyahs =
@@ -1038,7 +1066,9 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
                               surahId: ayah.surahId,
                               surahNameAr: ayah.surahNameAr,
                               totalAyahs: totalAyahs,
-                              startAyah: ayah.ayahNumber,
+                              startAyah: ayah.riwayah == QuranRiwayah.warsh
+                                  ? 1
+                                  : ayah.ayahNumber,
                             ),
                       );
                       Navigator.of(context).pop();
@@ -1250,6 +1280,26 @@ class _ReaderSettingsSheetState extends ConsumerState<_ReaderSettingsSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('إعدادات القراءة', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 16),
+            Text('رواية المصحف', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<QuranRiwayah>(
+                segments: QuranRiwayah.values
+                    .map(
+                      (r) => ButtonSegment<QuranRiwayah>(
+                        value: r,
+                        label: Text(r.labelAr),
+                      ),
+                    )
+                    .toList(),
+                selected: {ref.watch(quranRiwayahProvider)},
+                onSelectionChanged: (sel) => unawaited(
+                  ref.read(quranRiwayahProvider.notifier).setRiwayah(sel.first),
+                ),
+              ),
+            ),
             const SizedBox(height: 16),
             Text('طريقة العرض', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

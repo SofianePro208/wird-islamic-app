@@ -7,6 +7,7 @@ abstract final class AppConstants {
 
   static const String uiFontFamily = 'IBMPlexSansArabic';
   static const String quranFontFamily = 'AmiriQuran';
+  static const String warshFontFamily = 'KFGQPCWarsh';
 
   static const double minUiFontScale = 0.85;
   static const double maxUiFontScale = 1.35;

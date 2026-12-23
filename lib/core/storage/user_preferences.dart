@@ -81,10 +81,44 @@ enum AudioRiwayahPreference {
   }
 }
 
+/// Supported 8-theme visual palettes with harmonized Light & Dark variants.
+enum WirdThemePalette {
+  emerald('الزمردي الكلاسيكي', 'هادئ ومتوازن (الافتراضي)', false),
+  kaabaGoldAmoled(
+    'الأسود الذهبي',
+    'وحي الكعبة • AMOLED حقيقي موفّر للطاقة',
+    true,
+  ),
+  andalusianBlue(
+    'الأزرق الأندلسي',
+    'مستلهم من الزخارف المغاربية والأندلسية',
+    false,
+  ),
+  warmIvory('العاجي الدافئ', 'مظهر ورقي هادئ ومريح للعين', false),
+  calmOlive('الزيتوني الهادئ', 'أخضر زيتوني وقور بروح طبيعية', false),
+  burgundy('العقيقي', 'برغندي إسلامي راقٍ مع لمسة ذهبية', false),
+  royalNight('الليل الملكي', 'أزرق نيلي عميق بروح السكينة', false),
+  calmDawn('الفجر الهادئ', 'درجات السحر والغسق الرقيقة', false);
+
+  const WirdThemePalette(this.labelAr, this.subtitleAr, this.isAmoled);
+
+  final String labelAr;
+  final String subtitleAr;
+  final bool isAmoled;
+
+  static WirdThemePalette fromKey(String? key) {
+    return WirdThemePalette.values.firstWhere(
+      (palette) => palette.name == key,
+      orElse: () => WirdThemePalette.emerald,
+    );
+  }
+}
+
 /// Immutable snapshot of all locally persisted user preferences.
 final class UserPreferences {
   const UserPreferences({
     this.themeMode = ThemeModePreference.system,
+    this.themePalette = WirdThemePalette.emerald,
     this.uiFontScale = AppConstants.defaultUiFontScale,
     this.quranFontScale = AppConstants.defaultQuranFontScale,
     this.calculationMethod = CalculationMethodId.algeria,
@@ -98,6 +132,7 @@ final class UserPreferences {
   });
 
   final ThemeModePreference themeMode;
+  final WirdThemePalette themePalette;
   final double uiFontScale;
   final double quranFontScale;
   final CalculationMethodId calculationMethod;
@@ -111,6 +146,7 @@ final class UserPreferences {
 
   UserPreferences copyWith({
     ThemeModePreference? themeMode,
+    WirdThemePalette? themePalette,
     double? uiFontScale,
     double? quranFontScale,
     CalculationMethodId? calculationMethod,
@@ -124,6 +160,7 @@ final class UserPreferences {
   }) {
     return UserPreferences(
       themeMode: themeMode ?? this.themeMode,
+      themePalette: themePalette ?? this.themePalette,
       uiFontScale: (uiFontScale ?? this.uiFontScale).clamp(
         AppConstants.minUiFontScale,
         AppConstants.maxUiFontScale,
@@ -151,6 +188,7 @@ final class UserPreferences {
       identical(this, other) ||
       other is UserPreferences &&
           other.themeMode == themeMode &&
+          other.themePalette == themePalette &&
           other.uiFontScale == uiFontScale &&
           other.quranFontScale == quranFontScale &&
           other.calculationMethod == calculationMethod &&
@@ -165,6 +203,7 @@ final class UserPreferences {
   @override
   int get hashCode => Object.hash(
     themeMode,
+    themePalette,
     uiFontScale,
     quranFontScale,
     calculationMethod,

@@ -156,6 +156,15 @@ class HomeScreen extends ConsumerWidget {
               isReady: true,
               onTap: () => context.push(AppRoutes.zakat),
             ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.checklist_rounded,
+              title: 'متتبع العبادات اليومي',
+              subtitle: 'متابعة الصلوات الخمس والسنن والأوراد والصيام وسلسلة الالتزام بخصوصية تامة',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.worshipTracker),
+            ),
             const SizedBox(height: 22),
             WirdSectionHeader(
               title: 'إعداداتك الفعّالة الآن',

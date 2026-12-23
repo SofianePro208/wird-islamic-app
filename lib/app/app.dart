@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants/app_constants.dart';
 import '../core/providers/core_providers.dart';
 import '../features/prayer_times/presentation/prayer_providers.dart';
+import '../features/widgets_studio/presentation/widget_studio_providers.dart';
 import 'router/app_router.dart';
 import 'theme/wird_theme.dart';
 
@@ -33,6 +35,9 @@ class _WirdAppState extends ConsumerState<WirdApp> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_consumeInitialRoute());
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        unawaited(syncExtraWidgetsFromWidgetRef(ref));
+      }
     });
   }
 
@@ -85,6 +90,9 @@ class _WirdAppState extends ConsumerState<WirdApp> {
     final themeModePref = ref.watch(
       userPreferencesProvider.select((prefs) => prefs.themeMode),
     );
+    final themePalette = ref.watch(
+      userPreferencesProvider.select((prefs) => prefs.themePalette),
+    );
     final uiFontScale = ref.watch(
       userPreferencesProvider.select((prefs) => prefs.uiFontScale),
     );
@@ -97,8 +105,8 @@ class _WirdAppState extends ConsumerState<WirdApp> {
       supportedLocales: const <Locale>[Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: WirdTheme.toFlutterThemeMode(themeModePref),
-      theme: WirdTheme.light(),
-      darkTheme: WirdTheme.dark(),
+      theme: WirdTheme.light(themePalette),
+      darkTheme: WirdTheme.dark(themePalette),
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
         final effectiveScale = (mediaQuery.textScaler.scale(1.0) * uiFontScale)

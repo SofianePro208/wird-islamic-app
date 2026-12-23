@@ -14,6 +14,15 @@ class MainActivity : AudioServiceActivity() {
     private var platformChannel: MethodChannel? = null
     private var pendingRoute: String? = null
     private var previewPlayer: MediaPlayer? = null
+    private var pendingSaveContent: String? = null
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingPickResult: MethodChannel.Result? = null
+
+    companion object {
+        private const val REQ_SAVE_BACKUP = 9101
+        private const val REQ_PICK_BACKUP = 9102
+        private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -66,7 +75,185 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
 
+                "saveBackupFile" -> {
+                    val fileName = call.argument<String>("fileName") ?: "wird_backup.json"
+                    val content = call.argument<String>("content")
+                    if (content == null) {
+                        result.error("invalid_args", "Backup content missing", null)
+                        return@setMethodCallHandler
+                    }
+                    if (pendingSaveResult != null) {
+                        result.error("busy", "Another save operation is active", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingSaveContent = content
+                    pendingSaveResult = result
+                    try {
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_SAVE_BACKUP)
+                    } catch (e: Exception) {
+                        pendingSaveContent = null
+                        pendingSaveResult = null
+                        result.error("saf_unavailable", e.message, null)
+                    }
+                }
+
+                "pickBackupFile" -> {
+                    if (pendingPickResult != null) {
+                        result.error("busy", "Another pick operation is active", null)
+                        return@setMethodCallHandler
+                    }
+                    pendingPickResult = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("application/json", "text/plain", "application/octet-stream"),
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_BACKUP)
+                    } catch (e: Exception) {
+                        pendingPickResult = null
+                        result.error("saf_unavailable", e.message, null)
+                    }
+                }
+
+                "hasOverlayPermission" -> {
+                    result.success(FloatingAdhkarManager.hasOverlayPermission(applicationContext))
+                }
+
+                "requestOverlayPermission" -> {
+                    result.success(FloatingAdhkarManager.openOverlayPermissionSettings(this))
+                }
+
+                "configureFloatingAdhkar" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        if (map != null) {
+                            val json = JSONObject(map).toString()
+                            FloatingAdhkarManager.saveConfig(applicationContext, json)
+                            FloatingAdhkarManager.scheduleNextIfEnabled(applicationContext)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("floating_adhkar_config_failed", e.message, null)
+                    }
+                }
+
+                "previewFloatingAdhkar" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        val json = map?.let { JSONObject(it).toString() }
+                        val shown = FloatingAdhkarManager.showOverlay(
+                            context = applicationContext,
+                            isPreview = true,
+                            overrideConfigJson = json,
+                        )
+                        result.success(shown)
+                    } catch (e: Exception) {
+                        result.error("floating_adhkar_preview_failed", e.message, null)
+                    }
+                }
+
+                "updateExtraWidgetsSnapshot" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        if (map != null) {
+                            val json = JSONObject(map).toString()
+                            WirdWidgetStore.saveExtraSnapshot(applicationContext, json)
+                            WirdWidgetStore.updateAllWidgetsAndScheduleNext(applicationContext)
+                        }
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("extra_widget_update_failed", e.message, null)
+                    }
+                }
+
+                "applyWidgetStyle" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        if (map != null) {
+                            val json = JSONObject(map).toString()
+                            WirdWidgetStore.saveStyle(applicationContext, json)
+                            WirdWidgetStore.updateAllWidgetsAndScheduleNext(applicationContext)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("widget_style_failed", e.message, null)
+                    }
+                }
+
                 else -> result.notImplemented()
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; retained for AudioServiceActivity compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == REQ_SAVE_BACKUP) {
+            val cb = pendingSaveResult
+            val content = pendingSaveContent
+            pendingSaveResult = null
+            pendingSaveContent = null
+            if (cb == null) return
+            if (resultCode != RESULT_OK || data?.data == null || content == null) {
+                cb.success(false)
+                return
+            }
+            try {
+                contentResolver.openOutputStream(data.data!!, "wt")?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: throw IllegalStateException("Cannot open output stream")
+                cb.success(true)
+            } catch (e: Exception) {
+                cb.error("save_failed", e.message, null)
+            }
+            return
+        }
+
+        if (requestCode == REQ_PICK_BACKUP) {
+            val cb = pendingPickResult
+            pendingPickResult = null
+            if (cb == null) return
+            if (resultCode != RESULT_OK || data?.data == null) {
+                cb.success(null)
+                return
+            }
+            try {
+                val bytes = contentResolver.openInputStream(data.data!!)?.use { input ->
+                    val buffer = ByteArray(8192)
+                    val out = java.io.ByteArrayOutputStream()
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_BACKUP_BYTES) {
+                            throw IllegalStateException("Backup file exceeds 10 MB limit")
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: throw IllegalStateException("Cannot open input stream")
+                cb.success(String(bytes, Charsets.UTF_8))
+            } catch (e: Exception) {
+                cb.error("read_failed", e.message, null)
             }
         }
     }
@@ -137,6 +324,9 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onDestroy() {
         stopPreview()
+        pendingSaveResult = null
+        pendingSaveContent = null
+        pendingPickResult = null
         super.onDestroy()
     }
 }

@@ -12,6 +12,8 @@ import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
+import '../../quran/domain/quran_entities.dart';
+import '../../quran/presentation/quran_providers.dart';
 
 /// Complete Phase 1 settings screen persisting all preferences locally via
 /// [UserPreferencesNotifier] with explicit error reporting.
@@ -212,6 +214,27 @@ class SettingsScreen extends ConsumerWidget {
                       },
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'لوحة الألوان والثيمات (8 ثيمات)',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    prefs.themePalette.subtitleAr,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  _ThemePaletteGallery(
+                    selected: prefs.themePalette,
+                    brightness: theme.brightness,
+                    onSelected: (palette) async {
+                      final failure = await notifier.setThemePalette(palette);
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 14),
                     child: Divider(),
@@ -399,6 +422,36 @@ class SettingsScreen extends ConsumerWidget {
                           },
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'رواية المصحف (النص القرآني)',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'حفص (Tanzil 6236 آية) أو ورش (مجمع الملك فهد 6214 آية)',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<QuranRiwayah>(
+                          segments: QuranRiwayah.values
+                              .map(
+                                (r) => ButtonSegment<QuranRiwayah>(
+                                  value: r,
+                                  label: Text(r.labelAr),
+                                ),
+                              )
+                              .toList(),
+                          selected: {ref.watch(quranRiwayahProvider)},
+                          onSelectionChanged: (selection) {
+                            ref
+                                .read(quranRiwayahProvider.notifier)
+                                .setRiwayah(selection.first);
+                          },
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -466,10 +519,56 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 22),
-          const WirdSectionHeader(title: 'حول التطبيق'),
+          const WirdSectionHeader(title: 'الأذكار العائمة والويدجت'),
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.layers_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('الأذكار العائمة فوق التطبيقات'),
+                  subtitle: const Text(
+                    'بطاقة ذكر هادئة ودورية مع ساعات الهدوء والمعاينة',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.floatingAdhkar),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.widgets_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('استوديو تخصيص الويدجت'),
+                  subtitle: const Text(
+                    'تحكم في ألوان وشفافية الويدجت الـ 6 مع معاينة حية',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.widgetStudio),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const WirdSectionHeader(title: 'البيانات وحول التطبيق'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.backup_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('النسخ الاحتياطي والاستعادة'),
+                  subtitle: const Text(
+                    'حفظ واستعادة جميع بياناتك محلياً بصيغة JSON موثقة',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.backup),
+                ),
+                const Divider(),
                 ListTile(
                   leading: Icon(
                     Icons.info_outline_rounded,
@@ -497,6 +596,130 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ThemePaletteGallery extends StatelessWidget {
+  const _ThemePaletteGallery({
+    required this.selected,
+    required this.brightness,
+    required this.onSelected,
+  });
+
+  final WirdThemePalette selected;
+  final Brightness brightness;
+  final ValueChanged<WirdThemePalette> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final itemWidth = (constraints.maxWidth - 8) / 2;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final palette in WirdThemePalette.values)
+              Builder(
+                builder: (context) {
+                  final swatch = WirdTheme.previewColors(palette, brightness);
+                  final isSelected = palette == selected;
+                  return SizedBox(
+                    width: itemWidth,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => onSelected(palette),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: swatch.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.outlineVariant,
+                            width: isSelected ? 2 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 18,
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    color: swatch.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: swatch.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: swatch.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: theme.colorScheme.outlineVariant,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (isSelected)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 16,
+                                    color: theme.colorScheme.primary,
+                                  )
+                                else if (palette.isAmoled)
+                                  Text(
+                                    'OLED',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: swatch.accent,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              palette.labelAr,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: swatch.onSurface,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        );
+      },
     );
   }
 }

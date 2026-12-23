@@ -13,6 +13,13 @@
 -keep class com.wird.wird.** { *; }
 -keep public class * extends android.appwidget.AppWidgetProvider { *; }
 -keep public class * extends android.content.BroadcastReceiver { *; }
+-keep public class * extends android.app.Service { *; }
+-keep class com.wird.wird.FloatingAdhkarService { *; }
+-keep class com.wird.wird.FloatingAdhkarReceiver { *; }
+-keep class com.wird.wird.WirdAyahWidgetProvider { *; }
+-keep class com.wird.wird.WirdAdhkarWidgetProvider { *; }
+-keep class com.wird.wird.WirdHijriWidgetProvider { *; }
+-keep class com.wird.wird.WirdKhatmahWidgetProvider { *; }
 -keep class android.widget.Chronometer { *; }
 
 # audio_service & just_audio (background playback, media notifications, MediaButtonReceiver)
