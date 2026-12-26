@@ -14,6 +14,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../mutashabihat/presentation/mutashabihat_sheet.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/audio_entities.dart';
 import '../../quran/domain/quran_entities.dart';
@@ -21,6 +22,8 @@ import '../../quran/presentation/quran_mini_player.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../quran/presentation/tafsir_audio_providers.dart';
 import '../../quran/presentation/tafsir_sheet.dart';
+import '../../recitation_recorder/presentation/recitation_recorder_sheet.dart';
+import '../../tadabbur/presentation/tadabbur_editor_sheet.dart';
 import '../domain/mushaf_edition_entities.dart';
 import 'mushaf_scanned_providers.dart';
 
@@ -427,6 +430,45 @@ class _ScannedMushafReaderScreenState
                     },
                     icon: const Icon(Icons.bookmark_add_outlined, size: 18),
                     label: const Text('علامة مرجعية'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      if (mounted) {
+                        unawaited(showTadabburEditorSheet(context, ayah: ayah));
+                      }
+                    },
+                    icon: const Icon(Icons.edit_note_rounded, size: 18),
+                    label: const Text('تدبر / ملاحظة'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      if (mounted) {
+                        unawaited(showMutashabihatSheet(context, ayah));
+                      }
+                    },
+                    icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+                    label: const Text('المتشابهات'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      if (mounted) {
+                        unawaited(
+                          showRecitationRecorderSheet(
+                            context,
+                            surahId: ayah.surahId,
+                            surahNameAr: ayah.surahNameAr,
+                            ayahNumber: ayah.ayahNumber,
+                            pageNumber: ayah.pageNumber,
+                            riwayah: ayah.riwayah,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.mic_none_rounded, size: 18),
+                    label: const Text('تسجيل تلاوتي'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () {

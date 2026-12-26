@@ -13,11 +13,19 @@ import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../mutashabihat/domain/mutashabihat_entities.dart';
+import '../../mutashabihat/presentation/mutashabihat_providers.dart';
+import '../../mutashabihat/presentation/mutashabihat_sheet.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
+import '../../recitation_recorder/presentation/recitation_recorder_sheet.dart';
+import '../../tadabbur/presentation/tadabbur_editor_sheet.dart';
+import '../../tadabbur/presentation/tadabbur_providers.dart';
 import '../domain/audio_entities.dart';
 import '../domain/quran_entities.dart';
+import '../domain/quran_study_entities.dart';
 import 'quran_mini_player.dart';
 import 'quran_providers.dart';
+import 'quran_study_providers.dart';
 import 'tafsir_audio_providers.dart';
 import 'tafsir_sheet.dart';
 
@@ -191,6 +199,13 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
     final readingMode = ref.watch(quranReadingModeProvider);
     final paperStyle = ref.watch(quranPaperStyleProvider);
     final activeRiwayah = ref.watch(quranRiwayahProvider);
+    final showMutashabihatIcon = ref.watch(showMutashabihatIconProvider);
+    final mutashabihatIndex = showMutashabihatIcon
+        ? ref.watch(mutashabihatIndexProvider).asData?.value
+        : null;
+    final tadabburKeys = ref.watch(tadabburNoteKeysProvider);
+    final showTranslationBelow = ref.watch(showTranslationBelowAyahsProvider);
+    final activeTranslationId = ref.watch(activeTranslationIdProvider);
     final bookmarks =
         ref.watch(quranBookmarksProvider).asData?.value ?? const [];
     final bookmarkMap = <String, QuranBookmark>{
@@ -454,7 +469,13 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                           memorizationMode: _memorizationMode,
                           showFirstWordHint: _showFirstWordHint,
                           revealedAyahKeys: _revealedAyahKeys,
+                          mutashabihatIndex: mutashabihatIndex,
+                          tadabburKeys: tadabburKeys,
+                          showTranslationBelow: showTranslationBelow,
+                          activeTranslationId: activeTranslationId,
                           onAyahTap: handleAyahTap,
+                          onOpenMutashabihat: (a) =>
+                              unawaited(showMutashabihatSheet(context, a)),
                         )
                       : _AyahListContent(
                           data: data,
@@ -467,7 +488,16 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                           memorizationMode: _memorizationMode,
                           showFirstWordHint: _showFirstWordHint,
                           revealedAyahKeys: _revealedAyahKeys,
+                          mutashabihatIndex: mutashabihatIndex,
+                          tadabburKeys: tadabburKeys,
+                          showTranslationBelow: showTranslationBelow,
+                          activeTranslationId: activeTranslationId,
                           onAyahTap: handleAyahTap,
+                          onOpenMutashabihat: (a) =>
+                              unawaited(showMutashabihatSheet(context, a)),
+                          onOpenTadabbur: (a) => unawaited(
+                            showTadabburEditorSheet(context, ayah: a),
+                          ),
                         ),
                 );
               },
@@ -508,6 +538,23 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                     ),
                   ),
                   IconButton(
+                    tooltip: 'المسجل الصوتي لتصحيح التلاوة',
+                    onPressed: () {
+                      final first = currentPageData?.ayahs.firstOrNull;
+                      unawaited(
+                        showRecitationRecorderSheet(
+                          context,
+                          surahId: first?.surahId ?? _lastCachedSurah,
+                          surahNameAr: first?.surahNameAr ?? '',
+                          ayahNumber: first?.ayahNumber ?? _lastCachedAyah,
+                          pageNumber: _currentPage,
+                          riwayah: activeRiwayah,
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.mic_none_rounded, color: pageText),
+                  ),
+                  IconButton(
                     tooltip: 'الصفحة التالية',
                     onPressed: _currentPage < QuranConstants.totalPages
                         ? () => _jumpToPage(_currentPage + 1)
@@ -536,7 +583,12 @@ class _MushafPageContent extends StatefulWidget {
     required this.memorizationMode,
     required this.showFirstWordHint,
     required this.revealedAyahKeys,
+    required this.mutashabihatIndex,
+    required this.tadabburKeys,
+    required this.showTranslationBelow,
+    required this.activeTranslationId,
     required this.onAyahTap,
+    required this.onOpenMutashabihat,
   });
 
   final MushafPageData data;
@@ -549,7 +601,12 @@ class _MushafPageContent extends StatefulWidget {
   final bool memorizationMode;
   final bool showFirstWordHint;
   final Set<String> revealedAyahKeys;
+  final MutashabihatIndex? mutashabihatIndex;
+  final Set<String> tadabburKeys;
+  final bool showTranslationBelow;
+  final String activeTranslationId;
   final ValueChanged<AyahEntry> onAyahTap;
+  final ValueChanged<AyahEntry> onOpenMutashabihat;
 
   @override
   State<_MushafPageContent> createState() => _MushafPageContentState();
@@ -632,6 +689,16 @@ class _MushafPageContentState extends State<_MushafPageContent> {
                 ],
               ),
             ),
+            if (widget.showTranslationBelow) ...[
+              const SizedBox(height: 8),
+              for (final ayah in segment)
+                _InlineAyahTranslation(
+                  ayah: ayah,
+                  editionId: widget.activeTranslationId,
+                  textColor: widget.textColor,
+                  showAyahPrefix: true,
+                ),
+            ],
             const SizedBox(height: 14),
           ],
         ],
@@ -662,6 +729,18 @@ class _MushafPageContentState extends State<_MushafPageContent> {
     _recognizers.add(recognizer);
 
     final bookmark = widget.bookmarkMap['${ayah.surahId}:${ayah.ayahNumber}'];
+    final hasNote = widget.tadabburKeys.contains(
+      '${ayah.riwayah.name}:${ayah.surahId}:${ayah.ayahNumber}',
+    );
+    final lookupAyahNo =
+        (ayah.riwayah == QuranRiwayah.warsh &&
+            ayah.hafsRefAyahs != null &&
+            ayah.hafsRefAyahs!.isNotEmpty)
+        ? ayah.hafsRefAyahs!.first
+        : ayah.ayahNumber;
+    final hasMutashabihat =
+        widget.mutashabihatIndex?.hasMatches(ayah.surahId, lookupAyahNo) ??
+        false;
     final isHighlighted =
         widget.highlightSurah == ayah.surahId &&
         widget.highlightAyah == ayah.ayahNumber;
@@ -696,7 +775,7 @@ class _MushafPageContentState extends State<_MushafPageContent> {
         ),
       ),
       TextSpan(
-        text: '﴿$markerDigits﴾ ',
+        text: '﴿$markerDigits﴾',
         recognizer: recognizer,
         style: TextStyle(
           color: bookmark != null ? Color(bookmark.colorHex) : ext.goldAccent,
@@ -704,6 +783,34 @@ class _MushafPageContentState extends State<_MushafPageContent> {
           backgroundColor: bgColor,
         ),
       ),
+      if (hasMutashabihat)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: GestureDetector(
+            onTap: () => widget.onOpenMutashabihat(ayah),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Icon(
+                Icons.compare_arrows_rounded,
+                size: 14,
+                color: theme.colorScheme.primary.withValues(alpha: 0.72),
+              ),
+            ),
+          ),
+        ),
+      if (hasNote)
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Icon(
+              Icons.edit_note_rounded,
+              size: 14,
+              color: ext.goldAccent,
+            ),
+          ),
+        ),
+      const TextSpan(text: ' '),
     ];
   }
 }
@@ -720,7 +827,13 @@ class _AyahListContent extends StatelessWidget {
     required this.memorizationMode,
     required this.showFirstWordHint,
     required this.revealedAyahKeys,
+    required this.mutashabihatIndex,
+    required this.tadabburKeys,
+    required this.showTranslationBelow,
+    required this.activeTranslationId,
     required this.onAyahTap,
+    required this.onOpenMutashabihat,
+    required this.onOpenTadabbur,
   });
 
   final MushafPageData data;
@@ -733,7 +846,13 @@ class _AyahListContent extends StatelessWidget {
   final bool memorizationMode;
   final bool showFirstWordHint;
   final Set<String> revealedAyahKeys;
+  final MutashabihatIndex? mutashabihatIndex;
+  final Set<String> tadabburKeys;
+  final bool showTranslationBelow;
+  final String activeTranslationId;
   final ValueChanged<AyahEntry> onAyahTap;
+  final ValueChanged<AyahEntry> onOpenMutashabihat;
+  final ValueChanged<AyahEntry> onOpenTadabbur;
 
   @override
   Widget build(BuildContext context) {
@@ -749,6 +868,17 @@ class _AyahListContent extends StatelessWidget {
             ? data.surahHeaders[ayah.surahId]
             : null;
         final bookmark = bookmarkMap['${ayah.surahId}:${ayah.ayahNumber}'];
+        final hasNote = tadabburKeys.contains(
+          '${ayah.riwayah.name}:${ayah.surahId}:${ayah.ayahNumber}',
+        );
+        final lookupAyahNo =
+            (ayah.riwayah == QuranRiwayah.warsh &&
+                ayah.hafsRefAyahs != null &&
+                ayah.hafsRefAyahs!.isNotEmpty)
+            ? ayah.hafsRefAyahs!.first
+            : ayah.ayahNumber;
+        final hasMutashabihat =
+            mutashabihatIndex?.hasMatches(ayah.surahId, lookupAyahNo) ?? false;
         final isHighlighted =
             highlightSurah == ayah.surahId && highlightAyah == ayah.ayahNumber;
         final ayahLabel = ArabicNormalizer.formatNumber(
@@ -839,6 +969,32 @@ class _AyahListContent extends StatelessWidget {
                           ),
                         ],
                         const Spacer(),
+                        if (hasMutashabihat)
+                          IconButton(
+                            tooltip: 'المتشابهات',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            onPressed: () => onOpenMutashabihat(ayah),
+                            icon: Icon(
+                              Icons.compare_arrows_rounded,
+                              size: 18,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        if (hasNote)
+                          IconButton(
+                            tooltip: 'ملاحظة تدبر',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            onPressed: () => onOpenTadabbur(ayah),
+                            icon: Icon(
+                              Icons.edit_note_rounded,
+                              size: 18,
+                              color: ext.goldAccent,
+                            ),
+                          ),
                         if (bookmark != null)
                           Icon(
                             Icons.bookmark_rounded,
@@ -887,6 +1043,15 @@ class _AyahListContent extends StatelessWidget {
                                   color: theme.colorScheme.primary,
                                 ),
                               ),
+                            if (showTranslationBelow && !isHidden) ...[
+                              const SizedBox(height: 6),
+                              _InlineAyahTranslation(
+                                ayah: ayah,
+                                editionId: activeTranslationId,
+                                textColor: textColor,
+                                showAyahPrefix: false,
+                              ),
+                            ],
                           ],
                         );
                       },
@@ -898,6 +1063,55 @@ class _AyahListContent extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _InlineAyahTranslation extends ConsumerWidget {
+  const _InlineAyahTranslation({
+    required this.ayah,
+    required this.editionId,
+    required this.textColor,
+    required this.showAyahPrefix,
+  });
+
+  final AyahEntry ayah;
+  final String editionId;
+  final Color textColor;
+  final bool showAyahPrefix;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lookupAyahNo =
+        (ayah.riwayah == QuranRiwayah.warsh &&
+            ayah.hafsRefAyahs != null &&
+            ayah.hafsRefAyahs!.isNotEmpty)
+        ? ayah.hafsRefAyahs!.first
+        : ayah.ayahNumber;
+    final tr = ref
+        .watch(
+          verseTranslationProvider((
+            editionId: editionId,
+            surahId: ayah.surahId,
+            ayahNumber: lookupAyahNo,
+          )),
+        )
+        .asData
+        ?.value;
+    if (tr == null || tr.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final prefix = showAyahPrefix ? '${ayah.ayahNumber}. ' : '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(
+          '$prefix$tr',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: textColor.withValues(alpha: 0.78), height: 1.5),
+        ),
+      ),
     );
   }
 }
@@ -1041,7 +1255,7 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
                   child: FilledButton.tonalIcon(
                     onPressed: widget.onOpenTafsir,
                     icon: const Icon(Icons.menu_book_outlined, size: 18),
-                    label: const Text('عرض التفسير'),
+                    label: const Text('التفسير والغريب'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1083,6 +1297,61 @@ class _AyahActionSheetState extends ConsumerState<_AyahActionSheet> {
                     icon: const Icon(Icons.play_arrow_rounded, size: 20),
                     label: const Text('استماع'),
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final existingNote = ref
+                        .read(tadabburNotesProvider)
+                        .where(
+                          (n) =>
+                              n.ayahKey ==
+                              '${ayah.riwayah.name}:${ayah.surahId}:${ayah.ayahNumber}',
+                        )
+                        .firstOrNull;
+                    Navigator.of(context).pop();
+                    unawaited(
+                      showTadabburEditorSheet(
+                        context,
+                        ayah: ayah,
+                        existing: existingNote,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.edit_note_rounded, size: 18),
+                  label: const Text('تدبر / ملاحظة'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(showMutashabihatSheet(context, ayah));
+                  },
+                  icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+                  label: const Text('المتشابهات'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(
+                      showRecitationRecorderSheet(
+                        context,
+                        surahId: ayah.surahId,
+                        surahNameAr: ayah.surahNameAr,
+                        ayahNumber: ayah.ayahNumber,
+                        pageNumber: ayah.pageNumber,
+                        riwayah: ayah.riwayah,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.mic_none_rounded, size: 18),
+                  label: const Text('تسجيل تلاوتي'),
                 ),
               ],
             ),
@@ -1390,6 +1659,59 @@ class _ReaderSettingsSheetState extends ConsumerState<_ReaderSettingsSheet> {
                     .setEnabled(enabled: enabled),
               ),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'إظهار أيقونة المتشابهات',
+                style: theme.textTheme.titleSmall,
+              ),
+              subtitle: const Text(
+                'يعرض رمزاً خفيفاً بجانب الآيات التي لها نظائر متشابهة.',
+              ),
+              value: ref.watch(showMutashabihatIconProvider),
+              onChanged: (enabled) => unawaited(
+                ref
+                    .read(showMutashabihatIconProvider.notifier)
+                    .setEnabled(enabled: enabled),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'عرض الترجمة أسفل الآيات',
+                style: theme.textTheme.titleSmall,
+              ),
+              subtitle: const Text(
+                'يتطلب تحميل الترجمة مرة واحدة من تبويب «الترجمة».',
+              ),
+              value: ref.watch(showTranslationBelowAyahsProvider),
+              onChanged: (enabled) => unawaited(
+                ref
+                    .read(showTranslationBelowAyahsProvider.notifier)
+                    .setEnabled(enabled: enabled),
+              ),
+            ),
+            if (ref.watch(showTranslationBelowAyahsProvider))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final ed in TranslationEdition.catalog)
+                      ChoiceChip(
+                        label: Text(ed.nameAr),
+                        selected:
+                            ref.watch(activeTranslationIdProvider) == ed.id,
+                        onSelected: (_) => unawaited(
+                          ref
+                              .read(activeTranslationIdProvider.notifier)
+                              .select(ed.id),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
             Row(
               children: [

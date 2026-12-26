@@ -15,6 +15,7 @@ import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/live_radio/presentation/live_radio_screen.dart';
 import '../../features/manasik/presentation/manasik_screen.dart';
+import '../../features/memorization/presentation/memorization_review_screen.dart';
 import '../../features/mosque_dnd/presentation/mosque_dnd_screen.dart';
 import '../../features/mushaf_scanned/presentation/mushaf_editions_screen.dart';
 import '../../features/mushaf_scanned/presentation/scanned_mushaf_reader_screen.dart';
@@ -32,6 +33,7 @@ import '../../features/quran/presentation/quran_search_screen.dart';
 import '../../features/ruqyah/presentation/ruqyah_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tadabbur/presentation/tadabbur_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
 import '../../features/widgets_studio/presentation/widget_studio_screen.dart';
 import '../../features/worship_tracker/presentation/worship_tracker_screen.dart';
@@ -49,6 +51,8 @@ abstract final class AppRoutes {
   static const String quranPlayer = '/quran/player';
   static const String quranDownloads = '/quran/downloads';
   static const String quranKhatmah = '/quran/khatmah';
+  static const String quranMemorization = '/quran/memorization';
+  static const String quranTadabbur = '/quran/tadabbur';
   static const String quranShareCard = '/quran/share-card';
   static const String audioLibrary = '/audio-library';
   static const String liveRadio = '/live-radio';
@@ -175,6 +179,19 @@ GoRouter createAppRouter() {
                     name: 'quranKhatmah',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const KhatmahScreen(),
+                  ),
+                  GoRoute(
+                    path: 'memorization',
+                    name: 'quranMemorization',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) =>
+                        const MemorizationReviewScreen(),
+                  ),
+                  GoRoute(
+                    path: 'tadabbur',
+                    name: 'quranTadabbur',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const TadabburScreen(),
                   ),
                   GoRoute(
                     path: 'share-card',

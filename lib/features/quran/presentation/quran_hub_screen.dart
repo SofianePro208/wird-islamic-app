@@ -155,31 +155,53 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          ActionChip(
-                            avatar: Icon(
-                              Icons.auto_stories_rounded,
-                              size: 16,
-                              color: theme.colorScheme.primary,
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ActionChip(
+                              avatar: Icon(
+                                Icons.auto_stories_rounded,
+                                size: 16,
+                                color: theme.colorScheme.primary,
+                              ),
+                              label: const Text('المصحف الورقي'),
+                              onPressed: () => context.push(
+                                '${AppRoutes.quranScanned}?page=${prefs.lastQuranPage}',
+                              ),
                             ),
-                            label: const Text('المصحف الورقي'),
-                            onPressed: () => context.push(
-                              '${AppRoutes.quranScanned}?page=${prefs.lastQuranPage}',
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.collections_bookmark_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('طبعات المصحف'),
+                              onPressed: () =>
+                                  context.push(AppRoutes.mushafEditions),
                             ),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(
-                              Icons.collections_bookmark_outlined,
-                              size: 16,
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.psychology_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('مراجعة الحفظ'),
+                              onPressed: () =>
+                                  context.push(AppRoutes.quranMemorization),
                             ),
-                            label: const Text('طبعات المصحف'),
-                            onPressed: () =>
-                                context.push(AppRoutes.mushafEditions),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.edit_note_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('دفتر التدبر'),
+                              onPressed: () =>
+                                  context.push(AppRoutes.quranTadabbur),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

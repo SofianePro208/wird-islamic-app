@@ -16,15 +16,38 @@ final class WirdPlatformBridge {
   static const String channelName = 'com.wird.wird/platform';
   final MethodChannel _channel;
 
-  void setDeepLinkHandler(void Function(String route) onRoute) {
+  void Function(String route)? _deepLinkHandler;
+  void Function(String recordingId)? _recorderCompleteHandler;
+  bool _channelHandlerBound = false;
+
+  void _ensureChannelHandler() {
+    if (_channelHandlerBound) return;
+    _channelHandlerBound = true;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onOpenRoute') {
         final route = call.arguments;
         if (route is String && route.startsWith('/')) {
-          onRoute(route);
+          _deepLinkHandler?.call(route);
+        }
+      } else if (call.method == 'onRecorderPlaybackComplete') {
+        final id = call.arguments;
+        if (id is String) {
+          _recorderCompleteHandler?.call(id);
         }
       }
     });
+  }
+
+  void setDeepLinkHandler(void Function(String route) onRoute) {
+    _deepLinkHandler = onRoute;
+    _ensureChannelHandler();
+  }
+
+  void setRecorderPlaybackCompleteHandler(
+    void Function(String recordingId)? handler,
+  ) {
+    _recorderCompleteHandler = handler;
+    _ensureChannelHandler();
   }
 
   Future<String?> takeLaunchRoute() async {

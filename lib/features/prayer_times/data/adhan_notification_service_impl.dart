@@ -23,9 +23,12 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
   bool _initialized = false;
   void Function(String route)? _onTapRoute;
   ({bool enabled, int hour, int minute})? _khatmahReminder;
+  ({bool enabled, int hour, int minute})? _memorizationReminder;
 
   static const int _khatmahReminderBaseId = 3500;
   static const String khatmahRoutePayload = 'route:/quran/khatmah';
+  static const int _memorizationReminderBaseId = 3600;
+  static const String memorizationRoutePayload = 'route:/quran/memorization';
 
   static const String silentChannelId = 'wird_adhan_ch_silent_v2';
   static const String silentChannelName = 'تنبيهات الصلاة — صامت';
@@ -425,6 +428,16 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         );
       }
 
+      final cachedMem = _memorizationReminder;
+      if (cachedMem != null && cachedMem.enabled) {
+        await _scheduleMemorizationSlots(
+          hour: cachedMem.hour,
+          minute: cachedMem.minute,
+          now: now,
+          scheduleMode: scheduleMode,
+        );
+      }
+
       return Success<int>(scheduledCount);
     } on Object catch (error) {
       return Err<int>(
@@ -614,6 +627,75 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         notificationDetails: _smartReminderDetails(),
         androidScheduleMode: scheduleMode,
         payload: khatmahRoutePayload,
+      );
+    }
+  }
+
+  @override
+  Future<void> syncMemorizationReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {
+    _memorizationReminder = (
+      enabled: enabled,
+      hour: hour.clamp(0, 23),
+      minute: minute.clamp(0, 59),
+    );
+    try {
+      await initialize();
+      for (var i = 0; i < 7; i++) {
+        await _plugin.cancel(id: _memorizationReminderBaseId + i);
+      }
+      if (!enabled) {
+        return;
+      }
+      final perms = await getPermissionStatus();
+      if (!perms.notificationsGranted) {
+        return;
+      }
+      final scheduleMode = perms.exactAlarmsGranted
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+      await _scheduleMemorizationSlots(
+        hour: hour.clamp(0, 23),
+        minute: minute.clamp(0, 59),
+        now: now,
+        scheduleMode: scheduleMode,
+      );
+    } on Object {
+      // Fail gracefully when notification permissions are absent or unsupported.
+    }
+  }
+
+  Future<void> _scheduleMemorizationSlots({
+    required int hour,
+    required int minute,
+    required DateTime now,
+    required AndroidScheduleMode scheduleMode,
+  }) async {
+    final nowUtc = now.toUtc();
+    for (var i = 0; i < 7; i++) {
+      final candidate = DateTime(
+        now.year,
+        now.month,
+        now.day + i,
+        hour,
+        minute,
+      );
+      final tzAt = tz.TZDateTime.from(candidate.toUtc(), tz.local);
+      if (!tzAt.toUtc().isAfter(nowUtc)) {
+        continue;
+      }
+      await _plugin.zonedSchedule(
+        id: _memorizationReminderBaseId + i,
+        title: 'مراجعة الحفظ اليومية — وِرد',
+        body: 'لديك ورد مراجعة محفوظ وفق جدول التكرار المتباعد. ابدأ الآن!',
+        scheduledDate: tzAt,
+        notificationDetails: _smartReminderDetails(),
+        androidScheduleMode: scheduleMode,
+        payload: memorizationRoutePayload,
       );
     }
   }

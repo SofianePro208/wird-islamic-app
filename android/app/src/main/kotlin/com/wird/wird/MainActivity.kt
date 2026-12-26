@@ -17,6 +17,7 @@ class MainActivity : AudioServiceActivity() {
     private var pendingSaveContent: String? = null
     private var pendingSaveResult: MethodChannel.Result? = null
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingRecordPermResult: MethodChannel.Result? = null
 
     companion object {
         private const val REQ_SAVE_BACKUP = 9101
@@ -231,6 +232,79 @@ class MainActivity : AudioServiceActivity() {
                     result.success(openNearbyMosques(lat, lng))
                 }
 
+                "hasRecordPermission" -> {
+                    result.success(RecitationRecorderManager.hasRecordPermission(applicationContext))
+                }
+
+                "requestRecordPermission" -> {
+                    if (RecitationRecorderManager.hasRecordPermission(applicationContext)) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
+                    if (pendingRecordPermResult != null) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    pendingRecordPermResult = result
+                    RecitationRecorderManager.requestRecordPermission(this)
+                }
+
+                "startRecitationRecording" -> {
+                    val surahId = call.argument<Int>("surahId") ?: 1
+                    val surahNameAr = call.argument<String>("surahNameAr") ?: ""
+                    val ayahNumber = call.argument<Int>("ayahNumber") ?: 1
+                    val pageNumber = call.argument<Int>("pageNumber") ?: 1
+                    result.success(
+                        RecitationRecorderManager.startRecording(
+                            context = applicationContext,
+                            surahId = surahId,
+                            surahNameAr = surahNameAr,
+                            ayahNumber = ayahNumber,
+                            pageNumber = pageNumber,
+                        ),
+                    )
+                }
+
+                "stopRecitationRecording" -> {
+                    result.success(RecitationRecorderManager.stopRecording(applicationContext))
+                }
+
+                "cancelRecitationRecording" -> {
+                    RecitationRecorderManager.cancelRecording()
+                    result.success(null)
+                }
+
+                "playRecitationRecording" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val ok = RecitationRecorderManager.playRecording(
+                        context = applicationContext,
+                        id = id,
+                    ) {
+                        runOnUiThread {
+                            platformChannel?.invokeMethod("onRecorderPlaybackComplete", id)
+                        }
+                    }
+                    result.success(ok)
+                }
+
+                "stopRecitationPlayback" -> {
+                    RecitationRecorderManager.stopPlayback()
+                    result.success(null)
+                }
+
+                "listRecitationRecordings" -> {
+                    result.success(RecitationRecorderManager.listRecordings(applicationContext))
+                }
+
+                "deleteRecitationRecording" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    result.success(RecitationRecorderManager.deleteRecording(applicationContext, id))
+                }
+
+                "clearRecitationRecordings" -> {
+                    result.success(RecitationRecorderManager.clearAllRecordings(applicationContext))
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -397,11 +471,32 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == RecitationRecorderManager.REQ_RECORD_AUDIO) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            pendingRecordPermResult?.success(granted)
+            pendingRecordPermResult = null
+        }
+    }
+
+    override fun onStop() {
+        RecitationRecorderManager.releaseAll()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         stopPreview()
+        RecitationRecorderManager.releaseAll()
         pendingSaveResult = null
         pendingSaveContent = null
         pendingPickResult = null
+        pendingRecordPermResult = null
         super.onDestroy()
     }
 }

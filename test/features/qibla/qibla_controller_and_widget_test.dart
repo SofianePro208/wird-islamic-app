@@ -66,6 +66,14 @@ class _FakeAdhanNotificationService implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncMemorizationReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override
