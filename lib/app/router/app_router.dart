@@ -16,6 +16,8 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/live_radio/presentation/live_radio_screen.dart';
 import '../../features/manasik/presentation/manasik_screen.dart';
 import '../../features/mosque_dnd/presentation/mosque_dnd_screen.dart';
+import '../../features/mushaf_scanned/presentation/mushaf_editions_screen.dart';
+import '../../features/mushaf_scanned/presentation/scanned_mushaf_reader_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -41,6 +43,8 @@ abstract final class AppRoutes {
   static const String home = '/';
   static const String quran = '/quran';
   static const String quranRead = '/quran/read';
+  static const String quranScanned = '/quran/scanned';
+  static const String mushafEditions = '/quran/editions';
   static const String quranSearch = '/quran/search';
   static const String quranPlayer = '/quran/player';
   static const String quranDownloads = '/quran/downloads';
@@ -124,6 +128,29 @@ GoRouter createAppRouter() {
                         highlightAyahNumber: ayah,
                       );
                     },
+                  ),
+                  GoRoute(
+                    path: 'scanned',
+                    name: 'quranScanned',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) {
+                      final page =
+                          int.tryParse(
+                            state.uri.queryParameters['page'] ?? '',
+                          ) ??
+                          1;
+                      final editionId = state.uri.queryParameters['edition'];
+                      return ScannedMushafReaderScreen(
+                        initialPage: page,
+                        editionId: editionId,
+                      );
+                    },
+                  ),
+                  GoRoute(
+                    path: 'editions',
+                    name: 'mushafEditions',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const MushafEditionsScreen(),
                   ),
                   GoRoute(
                     path: 'search',

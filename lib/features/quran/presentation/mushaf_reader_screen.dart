@@ -322,6 +322,13 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
             icon: const Icon(Icons.headphones_rounded),
           ),
           IconButton(
+            tooltip: 'التبديل إلى المصحف الورقي',
+            onPressed: () => context.pushReplacement(
+              '${AppRoutes.quranScanned}?page=$_currentPage',
+            ),
+            icon: const Icon(Icons.auto_stories_outlined),
+          ),
+          IconButton(
             tooltip: readingMode == QuranReadingMode.mushafPage
                 ? 'التبديل إلى قائمة الآيات'
                 : 'التبديل إلى صفحات المصحف',

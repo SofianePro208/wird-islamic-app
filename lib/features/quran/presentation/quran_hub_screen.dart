@@ -139,17 +139,49 @@ class _QuranHubScreenState extends ConsumerState<QuranHubScreen>
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: _ContinueReadingCard(
-                    surahName: lastSurahName,
-                    pageNumber: prefs.lastQuranPage,
-                    ayahNumber: prefs.lastQuranAyah,
-                    useArabicDigits: prefs.useArabicDigits,
-                    ext: ext,
-                    onTap: () => _openReader(
-                      page: prefs.lastQuranPage,
-                      surahId: prefs.lastQuranSurah,
-                      ayahNumber: prefs.lastQuranAyah,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ContinueReadingCard(
+                        surahName: lastSurahName,
+                        pageNumber: prefs.lastQuranPage,
+                        ayahNumber: prefs.lastQuranAyah,
+                        useArabicDigits: prefs.useArabicDigits,
+                        ext: ext,
+                        onTap: () => _openReader(
+                          page: prefs.lastQuranPage,
+                          surahId: prefs.lastQuranSurah,
+                          ayahNumber: prefs.lastQuranAyah,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ActionChip(
+                            avatar: Icon(
+                              Icons.auto_stories_rounded,
+                              size: 16,
+                              color: theme.colorScheme.primary,
+                            ),
+                            label: const Text('المصحف الورقي'),
+                            onPressed: () => context.push(
+                              '${AppRoutes.quranScanned}?page=${prefs.lastQuranPage}',
+                            ),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.collections_bookmark_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('طبعات المصحف'),
+                            onPressed: () =>
+                                context.push(AppRoutes.mushafEditions),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
