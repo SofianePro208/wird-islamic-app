@@ -153,6 +153,28 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
         title: const Text('مواقيت الصلاة'),
         actions: [
           IconButton(
+            tooltip: 'أقرب المساجد',
+            onPressed: () async {
+              final loc = state.settings.location;
+              final ok = await ref
+                  .read(wirdPlatformBridgeProvider)
+                  .openNearbyMosques(
+                    latitude: loc.latitude,
+                    longitude: loc.longitude,
+                  );
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'تعذّر فتح تطبيق الخرائط على هذا الجهاز. تحقّق من تثبيت تطبيق خرائط ثم حاول مجدداً.',
+                    ),
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.mosque_outlined),
+          ),
+          IconButton(
             tooltip: 'اتجاه القبلة',
             onPressed: () => context.push(AppRoutes.qibla),
             icon: const Icon(Icons.explore_outlined),

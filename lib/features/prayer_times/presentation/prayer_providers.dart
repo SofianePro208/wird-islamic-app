@@ -8,6 +8,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
+import '../../mosque_dnd/data/mosque_dnd_repository.dart';
 import '../data/adhan_notification_service_impl.dart';
 import '../data/cities_repository_impl.dart';
 import '../data/geolocator_location_repository.dart';
@@ -285,6 +286,13 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
         schedules: rolling,
         hijriOffsetDays: hijriOffsetDays,
         useArabicDigits: useArabicDigits,
+      ),
+    );
+    final dndConfig = MosqueDndRepository(ref.read(sharedPreferencesProvider))
+        .load();
+    unawaited(
+      bridge.configureMosqueDnd(
+        dndConfig.toNativePayload(schedules: rolling, now: referenceNow),
       ),
     );
 

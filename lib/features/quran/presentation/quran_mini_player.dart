@@ -9,6 +9,7 @@ import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../audio_library/presentation/widgets/reciter_avatar.dart';
+import '../domain/audio_entities.dart';
 import 'tafsir_audio_providers.dart';
 
 /// Persistent compact audio bar shown above navigation chrome while playing.
@@ -33,8 +34,16 @@ class QuranMiniPlayer extends ConsumerWidget {
       useArabicDigits: useArabicDigits,
     );
 
+    final isLive = snapshot.isLiveStream;
+    final isDisconnectedLive =
+        isLive && snapshot.streamStatus == LiveStreamStatus.disconnected;
+
     final subtitle = snapshot.errorMessage != null
         ? snapshot.errorMessage!
+        : isLive
+        ? '${snapshot.streamStatus.labelAr} • ${snapshot.customSubtitleAr ?? ''}'
+        : snapshot.isDirectAudio
+        ? '${snapshot.customSubtitleAr ?? ''}${snapshot.isPlayingOffline ? ' • محلي' : ''}'
         : snapshot.isAyahByAyah
         ? '${snapshot.reciter.nameAr} • آية $ayahLabel'
         : '${snapshot.reciter.nameAr}${snapshot.isPlayingOffline ? ' • محلي' : ''}';
@@ -42,7 +51,8 @@ class QuranMiniPlayer extends ConsumerWidget {
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
       child: InkWell(
-        onTap: () => context.push(AppRoutes.quranPlayer),
+        onTap: () =>
+            context.push(isLive ? AppRoutes.liveRadio : AppRoutes.quranPlayer),
         child: Container(
           decoration: BoxDecoration(
             border: Border(
@@ -52,11 +62,39 @@ class QuranMiniPlayer extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              ReciterAvatar(
-                reciter: snapshot.reciter,
-                radius: 20,
-                borderWidth: 1.4,
-              ),
+              if (isLive || snapshot.isDirectAudio)
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ext.subtleBadgeSurface,
+                    border: Border.all(
+                      color:
+                          isLive &&
+                              snapshot.streamStatus == LiveStreamStatus.live
+                          ? theme.colorScheme.error
+                          : ext.goldAccent.withValues(alpha: 0.7),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: Icon(
+                    isLive
+                        ? Icons.radio_rounded
+                        : Icons.health_and_safety_rounded,
+                    color:
+                        isLive && snapshot.streamStatus == LiveStreamStatus.live
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.primary,
+                    size: 20,
+                  ),
+                )
+              else
+                ReciterAvatar(
+                  reciter: snapshot.reciter,
+                  radius: 20,
+                  borderWidth: 1.4,
+                ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -64,7 +102,7 @@ class QuranMiniPlayer extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'سورة ${snapshot.surahNameAr}',
+                      snapshot.displayTitleAr,
                       style: theme.textTheme.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -72,7 +110,8 @@ class QuranMiniPlayer extends ConsumerWidget {
                     Text(
                       subtitle,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: snapshot.errorMessage != null
+                        color:
+                            snapshot.errorMessage != null || isDisconnectedLive
                             ? theme.colorScheme.error
                             : null,
                       ),
@@ -93,14 +132,22 @@ class QuranMiniPlayer extends ConsumerWidget {
                 )
               else
                 IconButton(
-                  tooltip: snapshot.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
+                  tooltip: isDisconnectedLive
+                      ? 'إعادة الاتصال'
+                      : (snapshot.isPlaying ? 'إيقاف مؤقت' : 'تشغيل'),
                   onPressed: () => unawaited(
-                    snapshot.isPlaying ? handler.pause() : handler.play(),
+                    isDisconnectedLive
+                        ? handler.reconnectLiveStream()
+                        : (snapshot.isPlaying
+                              ? handler.pause()
+                              : handler.play()),
                   ),
                   icon: Icon(
-                    snapshot.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
+                    isDisconnectedLive
+                        ? Icons.refresh_rounded
+                        : (snapshot.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded),
                     color: theme.colorScheme.primary,
                   ),
                 ),

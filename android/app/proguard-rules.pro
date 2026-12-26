@@ -16,6 +16,8 @@
 -keep public class * extends android.app.Service { *; }
 -keep class com.wird.wird.FloatingAdhkarService { *; }
 -keep class com.wird.wird.FloatingAdhkarReceiver { *; }
+-keep class com.wird.wird.MosqueDndManager { *; }
+-keep class com.wird.wird.MosqueDndReceiver { *; }
 -keep class com.wird.wird.WirdAyahWidgetProvider { *; }
 -keep class com.wird.wird.WirdAdhkarWidgetProvider { *; }
 -keep class com.wird.wird.WirdHijriWidgetProvider { *; }

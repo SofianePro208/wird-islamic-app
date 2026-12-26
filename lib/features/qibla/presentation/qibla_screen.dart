@@ -140,6 +140,28 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen>
                 : const Icon(Icons.my_location_rounded),
           ),
           IconButton(
+            tooltip: 'أقرب المساجد',
+            onPressed: () async {
+              final loc = prayerState.settings.location;
+              final ok = await ref
+                  .read(wirdPlatformBridgeProvider)
+                  .openNearbyMosques(
+                    latitude: loc.latitude,
+                    longitude: loc.longitude,
+                  );
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'تعذّر فتح تطبيق الخرائط على هذا الجهاز. تحقّق من تثبيت تطبيق خرائط ثم حاول مجدداً.',
+                    ),
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.mosque_outlined),
+          ),
+          IconButton(
             tooltip: 'اختيار مدينة يدوياً',
             onPressed: _selectManualCity,
             icon: const Icon(Icons.location_city_rounded),

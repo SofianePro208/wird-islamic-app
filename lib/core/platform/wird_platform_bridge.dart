@@ -283,4 +283,84 @@ final class WirdPlatformBridge {
       return false;
     }
   }
+
+  /// Checks whether Android Do Not Disturb access (`ACCESS_NOTIFICATION_POLICY`) is granted.
+  Future<bool> hasDndPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('hasDndPermission') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Opens Android Do Not Disturb access settings screen.
+  Future<bool> requestDndPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('requestDndPermission') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Pushes Mosque Auto-Silent configuration & upcoming prayer windows to native alarms.
+  Future<bool> configureMosqueDnd(Map<String, Object> payload) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('configureMosqueDnd', payload) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Immediately restores the previous ringer/interruption filter if silenced by Wird.
+  Future<bool> restoreDndNow() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('restoreDndNow') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Checks whether Mosque Auto-Silent is currently holding the device in DND mode.
+  Future<bool> isMosqueSilenced() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('isMosqueSilenced') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Opens the device maps app searching for nearby mosques near the given coordinates.
+  Future<bool> openNearbyMosques({
+    required double latitude,
+    required double longitude,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'openNearbyMosques',
+            <String, double>{'latitude': latitude, 'longitude': longitude},
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
 }

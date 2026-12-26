@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
@@ -421,6 +423,19 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     ),
                   ),
                 ],
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.do_not_disturb_on_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('الوضع الصامت التلقائي للمسجد'),
+                  subtitle: const Text(
+                    'تفعيل عدم الإزعاج أثناء الصلاة واستعادة الرنين تلقائياً بعد المدة.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.mosqueDnd),
+                ),
                 const Divider(),
                 ListTile(
                   leading: Icon(

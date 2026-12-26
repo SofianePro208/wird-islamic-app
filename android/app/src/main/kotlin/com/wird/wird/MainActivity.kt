@@ -195,8 +195,83 @@ class MainActivity : AudioServiceActivity() {
                     }
                 }
 
+                "hasDndPermission" -> {
+                    result.success(MosqueDndManager.hasDndPermission(applicationContext))
+                }
+
+                "requestDndPermission" -> {
+                    result.success(MosqueDndManager.openDndPermissionSettings(this))
+                }
+
+                "configureMosqueDnd" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        if (map != null) {
+                            val json = JSONObject(map).toString()
+                            MosqueDndManager.saveConfigAndSchedule(applicationContext, json)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("mosque_dnd_failed", e.message, null)
+                    }
+                }
+
+                "restoreDndNow" -> {
+                    result.success(MosqueDndManager.restoreNow(applicationContext))
+                }
+
+                "isMosqueSilenced" -> {
+                    result.success(MosqueDndManager.isCurrentlySilenced(applicationContext))
+                }
+
+                "openNearbyMosques" -> {
+                    val lat = call.argument<Double>("latitude")
+                    val lng = call.argument<Double>("longitude")
+                    result.success(openNearbyMosques(lat, lng))
+                }
+
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        MosqueDndManager.checkAndRestoreIfOverdue(applicationContext)
+    }
+
+    private fun openNearbyMosques(latitude: Double?, longitude: Double?): Boolean {
+        val hasCoords = latitude != null && longitude != null
+        val geoUri = if (hasCoords) {
+            Uri.parse("geo:$latitude,$longitude?q=${Uri.encode("مسجد")}")
+        } else {
+            Uri.parse("geo:0,0?q=${Uri.encode("مسجد")}")
+        }
+        val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            if (geoIntent.resolveActivity(packageManager) != null) {
+                startActivity(geoIntent)
+                return true
+            }
+        } catch (_: Exception) {
+            // Fall through to web maps fallback.
+        }
+        val webUri = if (hasCoords) {
+            Uri.parse("https://www.google.com/maps/search/?api=1&query=mosque+$latitude,$longitude")
+        } else {
+            Uri.parse("https://www.google.com/maps/search/?api=1&query=mosque")
+        }
+        val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(webIntent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

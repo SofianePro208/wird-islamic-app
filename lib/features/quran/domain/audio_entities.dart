@@ -683,6 +683,17 @@ final class DownloadedSurahAudio {
   final int bytes;
 }
 
+/// Connection status reported for live radio broadcasts.
+enum LiveStreamStatus {
+  idle('متوقف'),
+  connecting('جاري الاتصال...'),
+  live('بث مباشر'),
+  disconnected('انقطع الاتصال');
+
+  const LiveStreamStatus(this.labelAr);
+  final String labelAr;
+}
+
 /// Immutable UI snapshot of active Quran recitation playback.
 @immutable
 final class QuranAudioSnapshot {
@@ -693,6 +704,11 @@ final class QuranAudioSnapshot {
     this.isAyahByAyah = false,
     this.isPlayingOffline = false,
     this.shuffleEnabled = false,
+    this.isLiveStream = false,
+    this.streamStatus = LiveStreamStatus.idle,
+    this.liveStationId,
+    this.customTitleAr,
+    this.customSubtitleAr,
     this.reciter = const QuranReciter(
       id: 'husary_hafs',
       nameAr: 'محمود خليل الحصري',
@@ -724,6 +740,11 @@ final class QuranAudioSnapshot {
   final bool isAyahByAyah;
   final bool isPlayingOffline;
   final bool shuffleEnabled;
+  final bool isLiveStream;
+  final LiveStreamStatus streamStatus;
+  final String? liveStationId;
+  final String? customTitleAr;
+  final String? customSubtitleAr;
   final QuranReciter reciter;
   final int surahId;
   final String surahNameAr;
@@ -742,6 +763,10 @@ final class QuranAudioSnapshot {
   bool get hasActiveSleepTimer =>
       sleepTimerRemaining != null || stopAtEndOfSurah;
 
+  bool get isDirectAudio => customTitleAr != null && !isLiveStream;
+
+  String get displayTitleAr => customTitleAr ?? 'سورة $surahNameAr';
+
   QuranAudioSnapshot copyWith({
     bool? isActive,
     bool? isPlaying,
@@ -749,6 +774,13 @@ final class QuranAudioSnapshot {
     bool? isAyahByAyah,
     bool? isPlayingOffline,
     bool? shuffleEnabled,
+    bool? isLiveStream,
+    LiveStreamStatus? streamStatus,
+    String? liveStationId,
+    bool clearLiveStation = false,
+    String? customTitleAr,
+    String? customSubtitleAr,
+    bool clearCustomMeta = false,
     QuranReciter? reciter,
     int? surahId,
     String? surahNameAr,
@@ -773,6 +805,17 @@ final class QuranAudioSnapshot {
       isAyahByAyah: isAyahByAyah ?? this.isAyahByAyah,
       isPlayingOffline: isPlayingOffline ?? this.isPlayingOffline,
       shuffleEnabled: shuffleEnabled ?? this.shuffleEnabled,
+      isLiveStream: isLiveStream ?? this.isLiveStream,
+      streamStatus: streamStatus ?? this.streamStatus,
+      liveStationId: clearLiveStation
+          ? null
+          : (liveStationId ?? this.liveStationId),
+      customTitleAr: clearCustomMeta
+          ? null
+          : (customTitleAr ?? this.customTitleAr),
+      customSubtitleAr: clearCustomMeta
+          ? null
+          : (customSubtitleAr ?? this.customSubtitleAr),
       reciter: reciter ?? this.reciter,
       surahId: surahId ?? this.surahId,
       surahNameAr: surahNameAr ?? this.surahNameAr,

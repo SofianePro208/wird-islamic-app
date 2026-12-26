@@ -15,6 +15,7 @@ import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
+import '../domain/quick_wird_helper.dart';
 
 /// Home dashboard displaying the Wird brand hero banner, active offline
 /// configuration summary, and quick navigation to each module.
@@ -129,7 +130,37 @@ class HomeScreen extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 22),
+            const WirdSectionHeader(title: 'الورد السريع'),
+            _QuickWirdStrip(now: now),
+            const SizedBox(height: 22),
             const WirdSectionHeader(title: 'المكتبة والأدوات الإسلامية'),
+            _ModuleLinkCard(
+              icon: Icons.radio_rounded,
+              title: 'إذاعات القرآن المباشرة',
+              subtitle: 'بث مباشر من مكة والقاهرة والجزائر، والتفسير والرقية والسيرة وإذاعات القراء',
+              badgeLabel: 'مباشر',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.liveRadio),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.health_and_safety_outlined,
+              title: 'الرقية الشرعية الشاملة',
+              subtitle: 'آيات عثمانية وأدعية نبوية صحيحة بعداد تفاعلي + استماع وتحميل محلي لعدة قراء',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.ruqyah),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.mosque_outlined,
+              title: 'دليل العمرة والحج والفقه',
+              subtitle: 'خطوات المناسك والأدعية، عداد أشواط الطواف والسعي (7 أشواط)، وسجود السهو والتلاوة',
+              badgeLabel: 'محلي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.manasik),
+            ),
+            const SizedBox(height: 10),
             _ModuleLinkCard(
               icon: Icons.menu_book_outlined,
               title: 'الأربعون النووية',
@@ -648,6 +679,110 @@ class _DailyHadithCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _QuickWirdStrip extends StatelessWidget {
+  const _QuickWirdStrip({required this.now});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.wirdColors;
+    final items = QuickWirdHelper.itemsFor(now);
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          SizedBox(
+            width: double.infinity,
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              color: item.isHighlighted ? ext.goldContainer : null,
+              shape: item.isHighlighted
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: ext.goldAccent, width: 1.2),
+                    )
+                  : null,
+              child: InkWell(
+                onTap: () => context.push(item.route),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        item.isHighlighted
+                            ? Icons.auto_awesome_rounded
+                            : Icons.menu_book_rounded,
+                        size: 20,
+                        color: item.isHighlighted
+                            ? ext.goldAccent
+                            : theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  item.titleAr,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                if (item.highlightBadgeAr != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ext.goldAccent.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      item.highlightBadgeAr!,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.onSurface,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            Text(
+                              item.subtitleAr,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

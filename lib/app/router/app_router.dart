@@ -13,6 +13,9 @@ import '../../features/hadith/presentation/hadith_list_screen.dart';
 import '../../features/hadith/presentation/hadith_share_card_screen.dart';
 import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/live_radio/presentation/live_radio_screen.dart';
+import '../../features/manasik/presentation/manasik_screen.dart';
+import '../../features/mosque_dnd/presentation/mosque_dnd_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -24,6 +27,7 @@ import '../../features/quran/presentation/quran_downloads_screen.dart';
 import '../../features/quran/presentation/quran_hub_screen.dart';
 import '../../features/quran/presentation/quran_player_screen.dart';
 import '../../features/quran/presentation/quran_search_screen.dart';
+import '../../features/ruqyah/presentation/ruqyah_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
@@ -43,9 +47,13 @@ abstract final class AppRoutes {
   static const String quranKhatmah = '/quran/khatmah';
   static const String quranShareCard = '/quran/share-card';
   static const String audioLibrary = '/audio-library';
+  static const String liveRadio = '/live-radio';
+  static const String ruqyah = '/ruqyah';
+  static const String manasik = '/manasik';
   static const String prayerTimes = '/prayer-times';
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
+  static const String mosqueDnd = '/prayer-times/mosque-dnd';
   static const String qibla = '/qibla';
   static const String adhkar = '/adhkar';
   static const String adhkarCategory = '/adhkar/category';
@@ -184,6 +192,12 @@ GoRouter createAppRouter() {
                     name: 'prayerMonthly',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const MonthlyPrayerScreen(),
+                  ),
+                  GoRoute(
+                    path: 'mosque-dnd',
+                    name: 'mosqueDnd',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const MosqueDndScreen(),
                   ),
                 ],
               ),
@@ -334,6 +348,30 @@ GoRouter createAppRouter() {
         name: 'zakat',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const ZakatScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.liveRadio,
+        name: 'liveRadio',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const LiveRadioScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.ruqyah,
+        name: 'ruqyah',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return RuqyahScreen(initialTab: tab);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.manasik,
+        name: 'manasik',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return ManasikScreen(initialTab: tab);
+        },
       ),
     ],
   );
