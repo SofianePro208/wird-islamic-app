@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qs_floating_adhkar_label">الأذكار العائمة</string>
+    <string name="qs_mosque_dnd_label">صامت المسجد</string>
+    <string name="shortcut_quran_short">المصحف</string>
+    <string name="shortcut_quran_long">المصحف الكريم</string>
+    <string name="shortcut_adhkar_short">الأذكار</string>
+    <string name="shortcut_adhkar_long">أذكار الصباح والمساء</string>
+    <string name="shortcut_qibla_short">القبلة</string>
+    <string name="shortcut_qibla_long">اتجاه القبلة</string>
+    <string name="shortcut_tasbih_short">المسبحة</string>
+    <string name="shortcut_tasbih_long">المسبحة الإلكترونية</string>
+</resources>

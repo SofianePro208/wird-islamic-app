@@ -13,6 +13,7 @@ import '../../../core/utils/wird_haptics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../senior_mode/domain/arabic_tts_service.dart';
 import '../../senior_mode/presentation/senior_mode_providers.dart';
+import '../../share_studio/presentation/share_card_studio.dart';
 import '../domain/adhkar_entities.dart';
 import 'adhkar_providers.dart';
 
@@ -345,6 +346,17 @@ class _AdhkarCategoryScreenState extends ConsumerState<AdhkarCategoryScreen> {
                               ShareParams(text: item.shareText),
                             ),
                           ),
+                          onShareImage: () => unawaited(
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => AdhkarShareCardScreen(
+                                  dhikrText: item.contentAr,
+                                  categoryTitle: widget.titleAr,
+                                  referenceText: item.referenceAr,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -375,6 +387,7 @@ class _AdhkarCard extends StatelessWidget {
     required this.onToggleFavorite,
     required this.onCopy,
     required this.onShare,
+    required this.onShareImage,
   });
 
   final AdhkarItemModel item;
@@ -389,6 +402,7 @@ class _AdhkarCard extends StatelessWidget {
   final VoidCallback onToggleFavorite;
   final VoidCallback onCopy;
   final VoidCallback onShare;
+  final VoidCallback onShareImage;
 
   @override
   Widget build(BuildContext context) {
@@ -591,6 +605,12 @@ class _AdhkarCard extends StatelessWidget {
                           visualDensity: VisualDensity.compact,
                           onPressed: onShare,
                           icon: const Icon(Icons.share_outlined, size: 19),
+                        ),
+                        IconButton(
+                          tooltip: 'مشاركة كبطاقة صورة',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: onShareImage,
+                          icon: const Icon(Icons.image_outlined, size: 19),
                         ),
                       ],
                     ),

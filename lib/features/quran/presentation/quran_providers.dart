@@ -318,6 +318,15 @@ final quranWakelockProvider = NotifierProvider<QuranWakelockNotifier, bool>(
   QuranWakelockNotifier.new,
 );
 
+/// Masking strategy used in Mushaf Hifz (memorization testing) mode.
+enum HifzMaskMode {
+  full('إخفاء كامل'),
+  firstTwoWords('أول كلمتين');
+
+  const HifzMaskMode(this.labelAr);
+  final String labelAr;
+}
+
 /// Pure helper managing memorization hide/reveal rendering for ayahs.
 abstract final class MemorizationMaskHelper {
   static String keyFor(int surahId, int ayahNumber) => '$surahId:$ayahNumber';
@@ -331,6 +340,23 @@ abstract final class MemorizationMaskHelper {
     }
     final firstWord = trimmed.split(RegExp(r'\s+')).first;
     return '$firstWord  • • •';
+  }
+
+  /// Returns the masked text for [mode]: either fully blurred/masked or
+  /// revealing the opening two words (or opening word for very short ayahs).
+  static String maskedTextForMode(
+    String uthmaniText, {
+    required HifzMaskMode mode,
+  }) {
+    final trimmed = uthmaniText.trim();
+    if (mode == HifzMaskMode.full || trimmed.isEmpty) {
+      return '◌  • • • • •';
+    }
+    final words = trimmed.split(RegExp(r'\s+'));
+    if (words.length <= 2) {
+      return '${words.first}  • • •';
+    }
+    return '${words[0]} ${words[1]}  • • •';
   }
 }
 

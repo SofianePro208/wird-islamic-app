@@ -46,6 +46,7 @@ import '../../features/tadabbur/presentation/tadabbur_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
 import '../../features/universal_search/presentation/universal_search_screen.dart';
 import '../../features/widgets_studio/presentation/widget_studio_screen.dart';
+import '../../features/worship_tracker/presentation/worship_heatmap_screen.dart';
 import '../../features/worship_tracker/presentation/worship_tracker_screen.dart';
 import '../../features/zakat/presentation/zakat_screen.dart';
 import '../theme/wird_design_tokens.dart';
@@ -87,6 +88,7 @@ abstract final class AppRoutes {
   static const String asmaAllah = '/asma-allah';
   static const String zakat = '/zakat';
   static const String worshipTracker = '/worship-tracker';
+  static const String worshipHeatmap = '/worship-tracker/heatmap';
   static const String settings = '/settings';
   static const String about = '/settings/about';
   static const String sourcesPrivacy = '/settings/sources-privacy';
@@ -148,11 +150,18 @@ GoRouter createAppRouter() {
                         state.uri.queryParameters['ayah'] ?? '',
                       );
                       final flash = state.uri.queryParameters['flash'] == '1';
+                      final startHifz =
+                          state.uri.queryParameters['hifz'] == '1';
+                      final hifzSurah = int.tryParse(
+                        state.uri.queryParameters['hifzSurah'] ?? '',
+                      );
                       return MushafReaderScreen(
                         initialPage: page,
                         highlightSurahId: surah,
                         highlightAyahNumber: ayah,
                         flashOnOpen: flash,
+                        startInHifzMode: startHifz,
+                        hifzSurahId: hifzSurah,
                       );
                     },
                   ),
@@ -415,6 +424,12 @@ GoRouter createAppRouter() {
         name: 'worshipTracker',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const WorshipTrackerScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.worshipHeatmap,
+        name: 'worshipHeatmap',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const WorshipHeatmapScreen(),
       ),
       GoRoute(
         path: AppRoutes.qibla,

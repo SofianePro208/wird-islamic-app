@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
@@ -12,6 +14,7 @@ import '../../privacy_lock/domain/privacy_lock_entities.dart';
 import '../../privacy_lock/presentation/privacy_gate.dart';
 import '../../quran/presentation/quran_mini_player.dart';
 import '../domain/worship_entities.dart';
+import '../domain/worship_heatmap.dart';
 import 'worship_providers.dart';
 
 /// Private offline daily worship tracker covering the 5 obligatory prayers,
@@ -117,6 +120,8 @@ class _WorshipTrackerScreenState extends ConsumerState<WorshipTrackerScreen> {
             ),
             children: [
               _StatsBanner(stats: stats, fmtInt: fmtInt, ext: ext),
+              const SizedBox(height: 12),
+              _HeatmapShortcutCard(logs: logs, today: today, fmtInt: fmtInt),
               const SizedBox(height: 16),
               SizedBox(
                 height: 78,
@@ -486,6 +491,108 @@ class _FardPrayerRow extends StatelessWidget {
                 .toList(growable: false),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeatmapShortcutCard extends StatelessWidget {
+  const _HeatmapShortcutCard({
+    required this.logs,
+    required this.today,
+    required this.fmtInt,
+  });
+
+  final Map<String, DailyWorshipLog> logs;
+  final DateTime today;
+  final String Function(int value) fmtInt;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final summary = WorshipHeatmapCalculator.computeSummary(
+      logs,
+      referenceDate: today,
+    );
+    final recentDays = List<DateTime>.generate(
+      14,
+      (i) => today.subtract(Duration(days: 13 - i)),
+      growable: false,
+    );
+    Color levelColor(int lvl) => switch (lvl) {
+      0 => theme.colorScheme.surfaceContainerHighest,
+      1 => theme.colorScheme.primary.withValues(alpha: 0.25),
+      2 => theme.colorScheme.primary.withValues(alpha: 0.48),
+      3 => theme.colorScheme.primary.withValues(alpha: 0.74),
+      _ => theme.colorScheme.primary,
+    };
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push(AppRoutes.worshipHeatmap),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.grid_view_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'خريطة المواظبة (شهري وسنوي)',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'أطول سلسلة: ${fmtInt(summary.longestStreakDays)} يوم',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  for (var i = 0; i < recentDays.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: levelColor(
+                              WorshipHeatmapCalculator.intensityFor(
+                                logs[WorshipCalculator.dateKey(recentDays[i])],
+                              ),
+                            ),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

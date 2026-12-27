@@ -34,7 +34,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        pendingRoute = intent?.getStringExtra(WirdWidgetStore.EXTRA_ROUTE)
+        pendingRoute = resolveRouteFromIntent(intent)
 
         val weakActivity = WeakReference(this)
         val nativeCompass = NativeCompassStreamHandler(applicationContext) {
@@ -415,6 +415,16 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.success(AdhanDiagnosticsManager.openAppDetailsSettings(this))
                 }
 
+                "saveImageToGallery" -> {
+                    val fileName = call.argument<String>("fileName") ?: "wird_card.png"
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(false)
+                    } else {
+                        result.success(saveImageToGallery(fileName, bytes))
+                    }
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -520,10 +530,76 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = intent.getStringExtra(WirdWidgetStore.EXTRA_ROUTE)
+        val route = resolveRouteFromIntent(intent)
         if (!route.isNullOrBlank()) {
             pendingRoute = route
             platformChannel?.invokeMethod("onOpenRoute", route)
+        }
+    }
+
+    private fun resolveRouteFromIntent(intent: Intent?): String? {
+        if (intent == null) return null
+        val extraRoute = intent.getStringExtra(WirdWidgetStore.EXTRA_ROUTE)
+        if (!extraRoute.isNullOrBlank() && extraRoute.startsWith("/")) {
+            return extraRoute
+        }
+        val data = intent.data
+        if (data != null && data.scheme == "wird" && data.host == "open") {
+            val path = data.path
+            if (!path.isNullOrBlank() && path.startsWith("/")) {
+                return when (path) {
+                    "/quran", "/adhkar", "/qibla", "/tasbih", "/prayer-times", "/" -> path
+                    else -> null
+                }
+            }
+        }
+        return null
+    }
+
+    private fun saveImageToGallery(fileName: String, bytes: ByteArray): Boolean {
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return try {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Wird")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values,
+                ) ?: return false
+                try {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: throw IllegalStateException("Cannot open gallery output stream")
+                    values.clear()
+                    values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    true
+                } catch (e: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    false
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return try {
+            val pictures = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_PICTURES,
+            )
+            val dir = java.io.File(pictures, "Wird")
+            if (!dir.exists()) {
+                dir.mkdirs()
+            }
+            val file = java.io.File(dir, safeName)
+            file.writeBytes(bytes)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

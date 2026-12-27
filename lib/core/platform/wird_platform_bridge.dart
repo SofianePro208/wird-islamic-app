@@ -517,4 +517,24 @@ final class WirdPlatformBridge {
       return false;
     }
   }
+
+  /// Saves PNG image bytes into Android MediaStore (`Pictures/Wird`) on API 29+
+  /// without requiring legacy storage permissions.
+  Future<bool> saveImageToGallery({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'saveImageToGallery',
+            <String, Object>{'fileName': fileName, 'bytes': bytes},
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
 }

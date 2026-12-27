@@ -13,6 +13,8 @@ import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../memorization/domain/sm2_entities.dart';
+import '../../memorization/presentation/memorization_providers.dart';
 import '../../mutashabihat/domain/mutashabihat_entities.dart';
 import '../../mutashabihat/presentation/mutashabihat_providers.dart';
 import '../../mutashabihat/presentation/mutashabihat_sheet.dart';
@@ -31,9 +33,9 @@ import 'tafsir_audio_providers.dart';
 import 'tafsir_sheet.dart';
 
 /// Full 604-page Arabic RTL Mushaf reader supporting flowing page & list views,
-/// Sepia reading mode, lifecycle-scoped Wakelock, memorization hide/reveal mode,
-/// universal 5-tab quick navigation, one-handed Ayah Quick Action Bar with
-/// hybrid audio playback, color-coded bookmarks, and auto-saved progress.
+/// Sepia reading mode, lifecycle-scoped Wakelock, Hifz blur/mask mode linked
+/// to SM-2 review, universal 5-tab quick navigation, one-handed Ayah Quick
+/// Action Bar with hybrid audio playback, color-coded bookmarks, and progress.
 class MushafReaderScreen extends ConsumerStatefulWidget {
   const MushafReaderScreen({
     super.key,
@@ -41,12 +43,16 @@ class MushafReaderScreen extends ConsumerStatefulWidget {
     this.highlightSurahId,
     this.highlightAyahNumber,
     this.flashOnOpen = false,
+    this.startInHifzMode = false,
+    this.hifzSurahId,
   });
 
   final int initialPage;
   final int? highlightSurahId;
   final int? highlightAyahNumber;
   final bool flashOnOpen;
+  final bool startInHifzMode;
+  final int? hifzSurahId;
 
   @override
   ConsumerState<MushafReaderScreen> createState() => _MushafReaderScreenState();
@@ -67,8 +73,8 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
   int _lastCachedAyah = 1;
   Timer? _saveTimer;
   Timer? _flashTimer;
-  bool _memorizationMode = false;
-  bool _showFirstWordHint = true;
+  late bool _memorizationMode;
+  HifzMaskMode _hifzMaskMode = HifzMaskMode.firstTwoWords;
   final Set<String> _revealedAyahKeys = <String>{};
 
   @override
@@ -77,6 +83,7 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
     WidgetsBinding.instance.addObserver(this);
     _prefsNotifier = ref.read(userPreferencesProvider.notifier);
     _platformBridge = ref.read(wirdPlatformBridgeProvider);
+    _memorizationMode = widget.startInHifzMode;
     _currentPage = widget.initialPage.clamp(1, QuranConstants.totalPages);
     _highlightSurah = widget.highlightSurahId;
     _highlightAyah = widget.highlightAyahNumber;
@@ -357,9 +364,19 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
     }
 
     void handleAyahTap(AyahEntry ayah) {
-      final key = MemorizationMaskHelper.keyFor(ayah.surahId, ayah.ayahNumber);
-      if (_memorizationMode && !_revealedAyahKeys.contains(key)) {
-        setState(() => _revealedAyahKeys.add(key));
+      if (_memorizationMode) {
+        final key = MemorizationMaskHelper.keyFor(
+          ayah.surahId,
+          ayah.ayahNumber,
+        );
+        unawaited(HapticFeedback.selectionClick());
+        setState(() {
+          if (_revealedAyahKeys.contains(key)) {
+            _revealedAyahKeys.remove(key);
+          } else {
+            _revealedAyahKeys.add(key);
+          }
+        });
         return;
       }
       if (singleTapAyah) {
@@ -486,50 +503,81 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                 ),
               ),
               child: Wrap(
-                spacing: 8,
+                spacing: 6,
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 alignment: WrapAlignment.spaceBetween,
                 children: [
-                  FilterChip(
-                    label: const Text('أول كلمة'),
-                    selected: _showFirstWordHint,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (v) => setState(() => _showFirstWordHint = v),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final mode in HifzMaskMode.values)
+                        ChoiceChip(
+                          label: Text(mode.labelAr),
+                          selected: _hifzMaskMode == mode,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) =>
+                              setState(() => _hifzMaskMode = mode),
+                        ),
+                    ],
                   ),
                   Wrap(
                     spacing: 4,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      TextButton(
-                        onPressed: currentPageData == null
-                            ? null
-                            : () => setState(() {
-                                for (final a in currentPageData.ayahs) {
-                                  _revealedAyahKeys.add(
-                                    MemorizationMaskHelper.keyFor(
-                                      a.surahId,
-                                      a.ayahNumber,
-                                    ),
-                                  );
-                                }
-                              }),
-                        child: const Text('إظهار الكل'),
+                      Builder(
+                        builder: (context) {
+                          final allRevealed =
+                              currentPageData != null &&
+                              currentPageData.ayahs.isNotEmpty &&
+                              currentPageData.ayahs.every(
+                                (a) => _revealedAyahKeys.contains(
+                                  MemorizationMaskHelper.keyFor(
+                                    a.surahId,
+                                    a.ayahNumber,
+                                  ),
+                                ),
+                              );
+                          return TextButton.icon(
+                            onPressed: currentPageData == null
+                                ? null
+                                : () => setState(() {
+                                    for (final a in currentPageData.ayahs) {
+                                      final key = MemorizationMaskHelper.keyFor(
+                                        a.surahId,
+                                        a.ayahNumber,
+                                      );
+                                      if (allRevealed) {
+                                        _revealedAyahKeys.remove(key);
+                                      } else {
+                                        _revealedAyahKeys.add(key);
+                                      }
+                                    }
+                                  }),
+                            icon: Icon(
+                              allRevealed
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              allRevealed ? 'إخفاء الكل' : 'إظهار الصفحة كلها',
+                            ),
+                          );
+                        },
                       ),
-                      TextButton(
-                        onPressed: currentPageData == null
-                            ? null
-                            : () => setState(() {
-                                for (final a in currentPageData.ayahs) {
-                                  _revealedAyahKeys.remove(
-                                    MemorizationMaskHelper.keyFor(
-                                      a.surahId,
-                                      a.ayahNumber,
-                                    ),
-                                  );
-                                }
-                              }),
-                        child: const Text('إخفاء الكل'),
-                      ),
+                      if (widget.hifzSurahId != null)
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: () =>
+                              unawaited(_showHifzRatingSheet(context)),
+                          child: const Text('تقييم الإتقان'),
+                        ),
                     ],
                   ),
                 ],
@@ -575,7 +623,7 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                               : null,
                           useArabicDigits: useArabicDigits,
                           memorizationMode: _memorizationMode,
-                          showFirstWordHint: _showFirstWordHint,
+                          hifzMaskMode: _hifzMaskMode,
                           revealedAyahKeys: _revealedAyahKeys,
                           mutashabihatIndex: mutashabihatIndex,
                           tadabburKeys: tadabburKeys,
@@ -600,7 +648,7 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
                               : null,
                           useArabicDigits: useArabicDigits,
                           memorizationMode: _memorizationMode,
-                          showFirstWordHint: _showFirstWordHint,
+                          hifzMaskMode: _hifzMaskMode,
                           revealedAyahKeys: _revealedAyahKeys,
                           mutashabihatIndex: mutashabihatIndex,
                           tadabburKeys: tadabburKeys,
@@ -702,6 +750,67 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
       ),
     );
   }
+
+  Future<void> _showHifzRatingSheet(BuildContext context) async {
+    final surahId = widget.hifzSurahId;
+    if (surahId == null) return;
+    final useArabicDigits = ref.read(userPreferencesProvider).useArabicDigits;
+    final rating = await showModalBottomSheet<MemorizationRating>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'قيّم إتقانك لهذه السورة',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'سيُحسب موعد المراجعة القادم تلقائياً وفق خوارزمية التكرار المتباعد (SM-2).',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final r in MemorizationRating.values)
+                      FilledButton.tonal(
+                        onPressed: () => Navigator.of(sheetCtx).pop(r),
+                        child: Text(r.labelAr),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (rating == null || !mounted) return;
+    final updated = await ref
+        .read(memorizationReviewProvider.notifier)
+        .rateSurah(surahId, rating);
+    if (!context.mounted) return;
+    final daysText = ArabicNormalizer.formatNumber(
+      updated.intervalDays,
+      useArabicDigits: useArabicDigits,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'تم حفظ التقييم (${rating.labelAr}) — المراجعة القادمة بعد $daysText يوم.',
+        ),
+      ),
+    );
+  }
 }
 
 class _MushafPageContent extends StatefulWidget {
@@ -716,7 +825,7 @@ class _MushafPageContent extends StatefulWidget {
     required this.targetAyahKey,
     required this.useArabicDigits,
     required this.memorizationMode,
-    required this.showFirstWordHint,
+    required this.hifzMaskMode,
     required this.revealedAyahKeys,
     required this.mutashabihatIndex,
     required this.tadabburKeys,
@@ -738,7 +847,7 @@ class _MushafPageContent extends StatefulWidget {
   final GlobalKey? targetAyahKey;
   final bool useArabicDigits;
   final bool memorizationMode;
-  final bool showFirstWordHint;
+  final HifzMaskMode hifzMaskMode;
   final Set<String> revealedAyahKeys;
   final MutashabihatIndex? mutashabihatIndex;
   final Set<String> tadabburKeys;
@@ -904,9 +1013,9 @@ class _MushafPageContentState extends State<_MushafPageContent> {
           MemorizationMaskHelper.keyFor(ayah.surahId, ayah.ayahNumber),
         );
     final displayedText = isHidden
-        ? MemorizationMaskHelper.maskedText(
+        ? MemorizationMaskHelper.maskedTextForMode(
             ayah.textUthmani,
-            showFirstWord: widget.showFirstWordHint,
+            mode: widget.hifzMaskMode,
           )
         : '${ayah.textUthmani}$sajdahMark';
 
@@ -976,7 +1085,7 @@ class _AyahListContent extends StatelessWidget {
     required this.targetAyahKey,
     required this.useArabicDigits,
     required this.memorizationMode,
-    required this.showFirstWordHint,
+    required this.hifzMaskMode,
     required this.revealedAyahKeys,
     required this.mutashabihatIndex,
     required this.tadabburKeys,
@@ -998,7 +1107,7 @@ class _AyahListContent extends StatelessWidget {
   final GlobalKey? targetAyahKey;
   final bool useArabicDigits;
   final bool memorizationMode;
-  final bool showFirstWordHint;
+  final HifzMaskMode hifzMaskMode;
   final Set<String> revealedAyahKeys;
   final MutashabihatIndex? mutashabihatIndex;
   final Set<String> tadabburKeys;
@@ -1177,9 +1286,9 @@ class _AyahListContent extends StatelessWidget {
                               ),
                             );
                         final displayed = isHidden
-                            ? MemorizationMaskHelper.maskedText(
+                            ? MemorizationMaskHelper.maskedTextForMode(
                                 ayah.textUthmani,
-                                showFirstWord: showFirstWordHint,
+                                mode: hifzMaskMode,
                               )
                             : ayah.textUthmani;
                         return Column(

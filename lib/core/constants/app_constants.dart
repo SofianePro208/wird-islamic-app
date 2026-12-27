@@ -2,7 +2,7 @@
 abstract final class AppConstants {
   static const String appName = 'وِرد';
   static const String appTagline = 'رفيقك اليومي للقرآن والذكر والصلاة';
-  static const String appVersion = '3.4.0';
+  static const String appVersion = '3.5.0';
   static const String databaseName = 'wird_app.sqlite';
 
   static const String uiFontFamily = 'IBMPlexSansArabic';

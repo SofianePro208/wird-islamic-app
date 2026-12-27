@@ -2,7 +2,7 @@ name: wird
 description: "وِرد — تطبيق إسلامي شامل يعمل بدون إنترنت."
 publish_to: 'none'
 
-version: 3.4.0+340
+version: 3.5.0+350
 
 environment:
   sdk: ^3.14.0

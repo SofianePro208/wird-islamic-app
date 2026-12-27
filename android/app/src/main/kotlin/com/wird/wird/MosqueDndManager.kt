@@ -117,6 +117,35 @@ object MosqueDndManager {
         scheduleNextStartAlarm(context, afterMs = nowMs + 60_000L)
     }
 
+    fun activateManualSilence(context: Context, durationMinutes: Int = 30): Boolean {
+        if (!hasDndPermission(context)) {
+            return false
+        }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        val endMs = System.currentTimeMillis() + durationMinutes.coerceIn(5, 120) * 60_000L
+        val sp = prefs(context)
+        val alreadySilenced = sp.getBoolean(KEY_IS_SILENCED, false)
+        val editor = sp.edit()
+        if (!alreadySilenced) {
+            editor.putInt(KEY_PREV_FILTER, nm.currentInterruptionFilter)
+            editor.putBoolean(KEY_IS_SILENCED, true)
+        }
+        editor.putLong(KEY_RESTORE_AT_MS, endMs).apply()
+
+        return try {
+            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+            scheduleRestoreAlarm(context, endMs)
+            true
+        } catch (_: SecurityException) {
+            sp.edit()
+                .putBoolean(KEY_IS_SILENCED, false)
+                .putLong(KEY_RESTORE_AT_MS, 0L)
+                .apply()
+            false
+        }
+    }
+
     fun restoreNow(context: Context): Boolean {
         cancelRestoreAlarm(context)
         val sp = prefs(context)

@@ -432,11 +432,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('اختر قالب الخلفية'), findsOneWidget);
+        expect(find.text('قالب الخلفية (6 قوالب)'), findsOneWidget);
+        expect(find.text('مربع 1:1'), findsOneWidget);
+        expect(find.text('Story 9:16'), findsOneWidget);
         expect(find.text('زمردي'), findsOneWidget);
-        expect(find.text('ورقي دافئ'), findsOneWidget);
-        expect(find.text('داكن'), findsOneWidget);
-        expect(find.text('فاتح'), findsOneWidget);
+        expect(find.text('ورق دافئ'), findsOneWidget);
+        expect(find.text('تدرّج ليلي'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

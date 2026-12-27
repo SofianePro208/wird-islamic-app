@@ -567,7 +567,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     style: theme.textTheme.titleSmall,
                   ),
                   subtitle: Text(
-                    'مساء ١٢ و١٣ و١٤ هجرياً (٢٠:٠٠) • مع إزاحة الهجري: $hijriOffsetLabel',
+                    'مساء ١٢ و١٣ و١٤ هجرياً • مع إزاحة الهجري: $hijriOffsetLabel',
                   ),
                   value: reminders.whiteDaysEnabled,
                   onChanged: (enabled) async {
@@ -586,7 +586,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     style: theme.textTheme.titleSmall,
                   ),
                   subtitle: const Text(
-                    'مساء الأحد والأربعاء الساعة ٢٠:٠٠ للتذكير بالصيام.',
+                    'تذكير مسائي يومي الأحد والأربعاء لتبييت النية.',
                   ),
                   value: reminders.mondayThursdayEnabled,
                   onChanged: (enabled) async {
@@ -598,6 +598,119 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     }
                   },
                 ),
+                const Divider(),
+                SwitchListTile(
+                  title: Text(
+                    'مواسم الصيام السنوية (تاسوعاء/عاشوراء، عرفة، ست من شوال)',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    'تذكير مسائي قبل اليوم المبارك بيوم واحد • إزاحة الهجري: $hijriOffsetLabel',
+                  ),
+                  value: reminders.annualSunnahFastingEnabled,
+                  onChanged: (enabled) async {
+                    final failure = await prayerNotifier.updateSmartReminders(
+                      reminders.copyWith(annualSunnahFastingEnabled: enabled),
+                    );
+                    if (context.mounted) {
+                      _showResult(context, failure);
+                    }
+                  },
+                ),
+                if (reminders.whiteDaysEnabled ||
+                    reminders.mondayThursdayEnabled ||
+                    reminders.annualSunnahFastingEnabled) ...[
+                  ListTile(
+                    leading: Icon(
+                      Icons.schedule_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('وقت تذكير الصيام المسائي'),
+                    subtitle: Text(
+                      ArabicNormalizer.toArabicDigits(
+                        '${reminders.fastingReminderHour.toString().padLeft(2, '0')}:${reminders.fastingReminderMinute.toString().padLeft(2, '0')}',
+                      ),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: TimeOfDay(
+                            hour: reminders.fastingReminderHour,
+                            minute: reminders.fastingReminderMinute,
+                          ),
+                        );
+                        if (picked == null || !context.mounted) return;
+                        final failure = await prayerNotifier
+                            .updateSmartReminders(
+                              reminders.copyWith(
+                                fastingReminderHour: picked.hour,
+                                fastingReminderMinute: picked.minute,
+                              ),
+                            );
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                      child: const Text('تغيير'),
+                    ),
+                  ),
+                ],
+                const Divider(),
+                SwitchListTile(
+                  title: Text(
+                    'تنبيه القيام والوتر (الثلث الأخير من الليل)',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    reminders.witrQiyamMinutesBeforeFajr == 0
+                        ? 'عند بداية ثلث الليل الأخير تماماً.'
+                        : 'قبل الفجر بـ ${ArabicNormalizer.formatNumber(reminders.witrQiyamMinutesBeforeFajr, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
+                  ),
+                  value: reminders.witrQiyamEnabled,
+                  onChanged: (enabled) async {
+                    final failure = await prayerNotifier.updateSmartReminders(
+                      reminders.copyWith(witrQiyamEnabled: enabled),
+                    );
+                    if (context.mounted) {
+                      _showResult(context, failure);
+                    }
+                  },
+                ),
+                if (reminders.witrQiyamEnabled)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: SmartRemindersSettings.supportedQiyamOffsets.map((
+                          mins,
+                        ) {
+                          final label = mins == 0
+                              ? 'بداية الثلث الأخير'
+                              : 'قبل الفجر ${ArabicNormalizer.formatNumber(mins, useArabicDigits: prefs.useArabicDigits)} د';
+                          return ChoiceChip(
+                            label: Text(label),
+                            selected:
+                                reminders.witrQiyamMinutesBeforeFajr == mins,
+                            onSelected: (_) async {
+                              final failure = await prayerNotifier
+                                  .updateSmartReminders(
+                                    reminders.copyWith(
+                                      witrQiyamMinutesBeforeFajr: mins,
+                                    ),
+                                  );
+                              if (context.mounted) {
+                                _showResult(context, failure);
+                              }
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

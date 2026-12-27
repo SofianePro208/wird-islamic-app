@@ -401,6 +401,27 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
                   .calculateExtraTimes(schedule),
               useArabicDigits: useArabicDigits,
               ext: ext,
+              qiyamEnabled: state.settings.smartReminders.witrQiyamEnabled,
+              onToggleQiyam: (enabled) async {
+                final failure = await ref
+                    .read(prayerTimesProvider.notifier)
+                    .updateSmartReminders(
+                      state.settings.smartReminders.copyWith(
+                        witrQiyamEnabled: enabled,
+                      ),
+                    );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      failure?.message ??
+                          (enabled
+                              ? 'تم تفعيل تنبيه القيام والوتر في الثلث الأخير من الليل.'
+                              : 'تم إيقاف تنبيه القيام والوتر.'),
+                    ),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 16),
             TravelerModeCard(
@@ -456,11 +477,15 @@ class _ExtraTimesCard extends StatelessWidget {
     required this.extraTimes,
     required this.useArabicDigits,
     required this.ext,
+    required this.qiyamEnabled,
+    required this.onToggleQiyam,
   });
 
   final DailyExtraTimes extraTimes;
   final bool useArabicDigits;
   final WirdThemeColors ext;
+  final bool qiyamEnabled;
+  final ValueChanged<bool> onToggleQiyam;
 
   @override
   Widget build(BuildContext context) {
@@ -506,6 +531,20 @@ class _ExtraTimesCard extends StatelessWidget {
             title: 'الثلث الأخير من الليل',
             subtitle: 'المغرب + ثلثا المدة بين المغرب وفجر اليوم التالي',
             timeLabel: lastThird,
+          ),
+          const Divider(),
+          SwitchListTile(
+            dense: true,
+            secondary: Icon(
+              Icons.alarm_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            title: const Text('تنبيه لطيف للوتر وقيام الليل'),
+            subtitle: const Text(
+              'في ثلث الليل الأخير (قابل للتعديل من الإعدادات)',
+            ),
+            value: qiyamEnabled,
+            onChanged: onToggleQiyam,
           ),
         ],
       ),

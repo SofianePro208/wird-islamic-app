@@ -387,11 +387,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(find.text('زمردي'), 300);
+        await tester.scrollUntilVisible(
+          find.text('زمردي'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('زمردي'), findsOneWidget);
-        expect(find.text('ورقي دافئ'), findsOneWidget);
-        expect(find.text('داكن'), findsOneWidget);
-        expect(find.text('فاتح'), findsOneWidget);
+        expect(find.text('ورق دافئ'), findsOneWidget);
+        expect(find.text('تدرّج ليلي'), findsOneWidget);
+        expect(find.text('ذهبي مطفأ'), findsOneWidget);
+        expect(find.text('أزرق فجري'), findsOneWidget);
+        expect(find.text('داكن بسيط'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

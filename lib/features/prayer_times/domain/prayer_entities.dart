@@ -407,9 +407,17 @@ final class SmartRemindersSettings {
     this.eveningAdhkarDelayMinutes = 20,
     this.whiteDaysEnabled = false,
     this.mondayThursdayEnabled = false,
+    this.annualSunnahFastingEnabled = false,
+    this.fastingReminderHour = 20,
+    this.fastingReminderMinute = 0,
+    this.witrQiyamEnabled = false,
+    this.witrQiyamMinutesBeforeFajr = 0,
   });
 
   static const List<int> supportedAdhkarDelays = [10, 15, 20, 30, 45, 60];
+
+  /// `0` means trigger exactly at the beginning of the Last Third of the Night.
+  static const List<int> supportedQiyamOffsets = [0, 30, 45, 60, 90];
 
   final bool kahfFridayEnabled;
   final bool morningAdhkarEnabled;
@@ -418,16 +426,26 @@ final class SmartRemindersSettings {
   final int eveningAdhkarDelayMinutes;
   final bool whiteDaysEnabled;
   final bool mondayThursdayEnabled;
+  final bool annualSunnahFastingEnabled;
+  final int fastingReminderHour;
+  final int fastingReminderMinute;
+  final bool witrQiyamEnabled;
+  final int witrQiyamMinutesBeforeFajr;
 
   static int _clampDelay(int value) =>
       supportedAdhkarDelays.contains(value) ? value : 20;
+
+  static int _clampQiyamOffset(int value) =>
+      supportedQiyamOffsets.contains(value) ? value : 0;
 
   bool get hasAnyEnabled =>
       kahfFridayEnabled ||
       morningAdhkarEnabled ||
       eveningAdhkarEnabled ||
       whiteDaysEnabled ||
-      mondayThursdayEnabled;
+      mondayThursdayEnabled ||
+      annualSunnahFastingEnabled ||
+      witrQiyamEnabled;
 
   SmartRemindersSettings copyWith({
     bool? kahfFridayEnabled,
@@ -437,6 +455,11 @@ final class SmartRemindersSettings {
     int? eveningAdhkarDelayMinutes,
     bool? whiteDaysEnabled,
     bool? mondayThursdayEnabled,
+    bool? annualSunnahFastingEnabled,
+    int? fastingReminderHour,
+    int? fastingReminderMinute,
+    bool? witrQiyamEnabled,
+    int? witrQiyamMinutesBeforeFajr,
   }) {
     return SmartRemindersSettings(
       kahfFridayEnabled: kahfFridayEnabled ?? this.kahfFridayEnabled,
@@ -451,6 +474,16 @@ final class SmartRemindersSettings {
       whiteDaysEnabled: whiteDaysEnabled ?? this.whiteDaysEnabled,
       mondayThursdayEnabled:
           mondayThursdayEnabled ?? this.mondayThursdayEnabled,
+      annualSunnahFastingEnabled:
+          annualSunnahFastingEnabled ?? this.annualSunnahFastingEnabled,
+      fastingReminderHour: (fastingReminderHour ?? this.fastingReminderHour)
+          .clamp(0, 23),
+      fastingReminderMinute:
+          (fastingReminderMinute ?? this.fastingReminderMinute).clamp(0, 59),
+      witrQiyamEnabled: witrQiyamEnabled ?? this.witrQiyamEnabled,
+      witrQiyamMinutesBeforeFajr: _clampQiyamOffset(
+        witrQiyamMinutesBeforeFajr ?? this.witrQiyamMinutesBeforeFajr,
+      ),
     );
   }
 
@@ -462,6 +495,11 @@ final class SmartRemindersSettings {
     'eveningAdhkarDelayMinutes': eveningAdhkarDelayMinutes,
     'whiteDaysEnabled': whiteDaysEnabled,
     'mondayThursdayEnabled': mondayThursdayEnabled,
+    'annualSunnahFastingEnabled': annualSunnahFastingEnabled,
+    'fastingReminderHour': fastingReminderHour,
+    'fastingReminderMinute': fastingReminderMinute,
+    'witrQiyamEnabled': witrQiyamEnabled,
+    'witrQiyamMinutesBeforeFajr': witrQiyamMinutesBeforeFajr,
   };
 
   static SmartRemindersSettings fromJson(Map<String, dynamic> json) {
@@ -477,6 +515,16 @@ final class SmartRemindersSettings {
       ),
       whiteDaysEnabled: (json['whiteDaysEnabled'] as bool?) ?? false,
       mondayThursdayEnabled: (json['mondayThursdayEnabled'] as bool?) ?? false,
+      annualSunnahFastingEnabled:
+          (json['annualSunnahFastingEnabled'] as bool?) ?? false,
+      fastingReminderHour:
+          ((json['fastingReminderHour'] as num?)?.toInt() ?? 20).clamp(0, 23),
+      fastingReminderMinute:
+          ((json['fastingReminderMinute'] as num?)?.toInt() ?? 0).clamp(0, 59),
+      witrQiyamEnabled: (json['witrQiyamEnabled'] as bool?) ?? false,
+      witrQiyamMinutesBeforeFajr: _clampQiyamOffset(
+        (json['witrQiyamMinutesBeforeFajr'] as num?)?.toInt() ?? 0,
+      ),
     );
   }
 
@@ -490,7 +538,12 @@ final class SmartRemindersSettings {
           other.eveningAdhkarEnabled == eveningAdhkarEnabled &&
           other.eveningAdhkarDelayMinutes == eveningAdhkarDelayMinutes &&
           other.whiteDaysEnabled == whiteDaysEnabled &&
-          other.mondayThursdayEnabled == mondayThursdayEnabled;
+          other.mondayThursdayEnabled == mondayThursdayEnabled &&
+          other.annualSunnahFastingEnabled == annualSunnahFastingEnabled &&
+          other.fastingReminderHour == fastingReminderHour &&
+          other.fastingReminderMinute == fastingReminderMinute &&
+          other.witrQiyamEnabled == witrQiyamEnabled &&
+          other.witrQiyamMinutesBeforeFajr == witrQiyamMinutesBeforeFajr;
 
   @override
   int get hashCode => Object.hash(
@@ -501,6 +554,11 @@ final class SmartRemindersSettings {
     eveningAdhkarDelayMinutes,
     whiteDaysEnabled,
     mondayThursdayEnabled,
+    annualSunnahFastingEnabled,
+    fastingReminderHour,
+    fastingReminderMinute,
+    witrQiyamEnabled,
+    witrQiyamMinutesBeforeFajr,
   );
 }
 

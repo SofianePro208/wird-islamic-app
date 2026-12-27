@@ -100,6 +100,21 @@ object FloatingAdhkarManager {
 
     fun isEnabled(context: Context): Boolean = readConfig(context).optBoolean("enabled", false)
 
+    fun setEnabled(context: Context, enabled: Boolean) {
+        val cfg = readConfig(context)
+        cfg.put("enabled", enabled)
+        saveConfig(context, cfg.toString())
+        if (enabled) {
+            scheduleNextIfEnabled(context)
+        } else {
+            cancelScheduled(context)
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            if (wm != null) {
+                mainHandler.post { removeActiveViewNow(wm) }
+            }
+        }
+    }
+
     fun isWithinQuietHours(config: JSONObject, nowMs: Long = System.currentTimeMillis()): Boolean {
         if (!config.optBoolean("quietHoursEnabled", true)) return false
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }

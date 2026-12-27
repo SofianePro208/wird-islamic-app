@@ -323,22 +323,31 @@ class _DueTodayTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'سورة ${surah.nameAr}',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          Text(
-                            'مراجعات ناجحة: $repsText',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
+                    Text(
+                      'سورة ${surah.nameAr}',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(
+                      'مراجعات ناجحة: $repsText',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () => context.push(
+                        '${AppRoutes.quranRead}?page=${surah.startPage}&surah=${surah.id}&ayah=1&hifz=1&hifzSurah=${surah.id}',
                       ),
+                      icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                      label: const Text('اختبار التسميع'),
                     ),
                     TextButton.icon(
                       onPressed: () => onOpenSurah(surah),
