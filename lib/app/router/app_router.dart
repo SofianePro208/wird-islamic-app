@@ -143,10 +143,12 @@ GoRouter createAppRouter() {
                       final ayah = int.tryParse(
                         state.uri.queryParameters['ayah'] ?? '',
                       );
+                      final flash = state.uri.queryParameters['flash'] == '1';
                       return MushafReaderScreen(
                         initialPage: page,
                         highlightSurahId: surah,
                         highlightAyahNumber: ayah,
+                        flashOnOpen: flash,
                       );
                     },
                   ),
@@ -161,9 +163,17 @@ GoRouter createAppRouter() {
                           ) ??
                           1;
                       final editionId = state.uri.queryParameters['edition'];
+                      final surah = int.tryParse(
+                        state.uri.queryParameters['surah'] ?? '',
+                      );
+                      final ayah = int.tryParse(
+                        state.uri.queryParameters['ayah'] ?? '',
+                      );
                       return ScannedMushafReaderScreen(
                         initialPage: page,
                         editionId: editionId,
+                        highlightSurahId: surah,
+                        highlightAyahNumber: ayah,
                       );
                     },
                   ),

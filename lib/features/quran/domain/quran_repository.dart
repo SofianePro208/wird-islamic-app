@@ -32,6 +32,14 @@ abstract interface class QuranRepository {
   Future<Result<List<HizbSummary>>> getHizbList({
     QuranRiwayah riwayah = QuranRiwayah.hafs,
   });
+  Future<Result<List<HizbQuarterSummary>>> getHizbQuarterList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  });
+  Future<Result<AyahEntry>> getAyahLocation({
+    required int surahId,
+    required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  });
   Future<Result<List<QuranSearchHit>>> searchAyahs(
     String query, {
     QuranRiwayah riwayah = QuranRiwayah.hafs,

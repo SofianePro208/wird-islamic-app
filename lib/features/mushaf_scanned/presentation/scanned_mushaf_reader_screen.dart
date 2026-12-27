@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
@@ -15,33 +14,36 @@ import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/shimmer_box.dart';
-import '../../mutashabihat/presentation/mutashabihat_sheet.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/audio_entities.dart';
 import '../../quran/domain/quran_entities.dart';
-import '../../quran/presentation/quran_mini_player.dart';
+import '../../quran/presentation/ayah_quick_action_bar.dart';
+import '../../quran/presentation/mushaf_index_view.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../quran/presentation/tafsir_audio_providers.dart';
 import '../../quran/presentation/tafsir_sheet.dart';
-import '../../recitation_recorder/presentation/recitation_recorder_sheet.dart';
-import '../../tadabbur/presentation/tadabbur_editor_sheet.dart';
 import '../domain/mushaf_edition_entities.dart';
 import 'mushaf_scanned_providers.dart';
 
 /// Full-screen immersive scanned Mushaf reader supporting multiple Hafs & Warsh
-/// editions, RTL page flipping, non-conflicting pinch-to-zoom, double-page book
-/// spreads, smart paper ColorFilters, brightness dimmer, Wakelock, paper
-/// bookmark ribbon, ayah coordinate long-press hit-testing, fallback page-ayahs
-/// sheet, audio auto-page-turn, and Text↔Scanned/Khatmah sync.
+/// editions, universal 5-tab quick navigation, RTL page flipping, non-conflicting
+/// pinch-to-zoom, double-page book spreads, smart paper ColorFilters, brightness
+/// dimmer, Wakelock, paper bookmark ribbon, ayah coordinate tap/long-press
+/// hit-testing with AyahQuickActionBar, fallback page-ayahs sheet, audio
+/// auto-page-turn with MushafAudioBar, and Text↔Scanned/Khatmah sync.
 class ScannedMushafReaderScreen extends ConsumerStatefulWidget {
   const ScannedMushafReaderScreen({
     super.key,
     required this.initialPage,
     this.editionId,
+    this.highlightSurahId,
+    this.highlightAyahNumber,
   });
 
   final int initialPage;
   final String? editionId;
+  final int? highlightSurahId;
+  final int? highlightAyahNumber;
 
   @override
   ConsumerState<ScannedMushafReaderScreen> createState() =>
@@ -61,7 +63,9 @@ class _ScannedMushafReaderScreenState
   int _lastSyncedSurah = 1;
   int _lastSyncedAyah = 1;
   AyahPageCoord? _highlightedCoord;
+  AyahEntry? _selectedAyah;
   Timer? _saveTimer;
+  Timer? _flashTimer;
   bool _lastSpreadMode = false;
 
   @override
@@ -86,10 +90,19 @@ class _ScannedMushafReaderScreenState
       );
     }
     _currentPage = edition.clampPage(widget.initialPage);
+    _lastSyncedSurah = widget.highlightSurahId ?? 1;
+    _lastSyncedAyah = widget.highlightAyahNumber ?? 1;
     _pageController = PageController(initialPage: _currentPage - 1);
     unawaited(
       _platformBridge.setKeepScreenOn(enabled: ref.read(quranWakelockProvider)),
     );
+    if (widget.highlightSurahId != null && widget.highlightAyahNumber != null) {
+      _flashTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) {
+          setState(() => _highlightedCoord = null);
+        }
+      });
+    }
   }
 
   @override
@@ -105,6 +118,7 @@ class _ScannedMushafReaderScreenState
     unawaited(_platformBridge.setKeepScreenOn(enabled: false));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     _saveTimer?.cancel();
+    _flashTimer?.cancel();
     final textPage = MushafPageSyncHelper.mapPage(
       page: _currentPage,
       fromTotalPages: _activeEdition.totalPages,
@@ -177,7 +191,13 @@ class _ScannedMushafReaderScreenState
     return (index * 2).clamp(1, totalPages);
   }
 
-  void _jumpToPage(MushafEdition edition, int page, {required bool isSpread}) {
+  void _jumpToPage(
+    MushafEdition edition,
+    int page, {
+    required bool isSpread,
+    AyahPageCoord? coord,
+    bool flashCoord = false,
+  }) {
     final clamped = edition.clampPage(page);
     final idx = _pageIndexFor(clamped, isSpread: isSpread);
     if (_pageController.hasClients) {
@@ -185,10 +205,75 @@ class _ScannedMushafReaderScreenState
     }
     setState(() {
       _currentPage = clamped;
-      _highlightedCoord = null;
+      _highlightedCoord = coord;
+      if (coord == null) {
+        _selectedAyah = null;
+      }
       _isZoomed = false;
     });
+    if (flashCoord && coord != null) {
+      _flashTimer?.cancel();
+      _flashTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) {
+          setState(() => _highlightedCoord = null);
+        }
+      });
+    }
     _scheduleSave(edition, clamped);
+  }
+
+  Future<void> _openIndexSheet(
+    MushafEdition edition, {
+    required bool isSpread,
+    int initialTabIndex = 0,
+  }) async {
+    final target = await showMushafIndexSheet(
+      context,
+      currentPage: _currentPage,
+      maxPages: edition.totalPages,
+      initialSurahId: _lastSyncedSurah,
+      initialTabIndex: initialTabIndex,
+    );
+    if (target == null || !mounted) {
+      return;
+    }
+    AyahPageCoord? matchCoord;
+    if (edition.hasAyahCoordinates &&
+        target.surahId != null &&
+        target.ayahNumber != null) {
+      final textPage = MushafPageSyncHelper.mapPage(
+        page: target.page,
+        fromTotalPages: edition.totalPages,
+        toTotalPages: QuranConstants.totalPages,
+      );
+      final pageData = await ref.read(mushafPageProvider(textPage).future);
+      final matchAyah = pageData.ayahs
+          .where(
+            (a) =>
+                a.surahId == target.surahId &&
+                a.ayahNumber == target.ayahNumber,
+          )
+          .firstOrNull;
+      if (matchAyah != null) {
+        final coords =
+            ref
+                .read(mushafPageCoordsProvider(edition.id))
+                .asData
+                ?.value[target.page] ??
+            const <AyahPageCoord>[];
+        matchCoord = coords.where((c) => c.ayaId == matchAyah.id).firstOrNull;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    _jumpToPage(
+      edition,
+      target.page,
+      isSpread: isSpread,
+      coord: matchCoord,
+      flashCoord: target.highlightAyah,
+    );
   }
 
   Future<void> _syncAudioAyah(
@@ -197,7 +282,9 @@ class _ScannedMushafReaderScreenState
     int ayahNumber, {
     required bool isSpread,
   }) async {
-    final res = await ref.read(quranRepositoryProvider).getSurahAyahs(surahId);
+    final res = await ref
+        .read(quranRepositoryProvider)
+        .getSurahAyahs(surahId, riwayah: edition.riwayah);
     if (!mounted) {
       return;
     }
@@ -210,8 +297,23 @@ class _ScannedMushafReaderScreenState
         fromTotalPages: QuranConstants.totalPages,
         toTotalPages: edition.totalPages,
       );
+      final coords = edition.hasAyahCoordinates
+          ? ref
+                    .read(mushafPageCoordsProvider(edition.id))
+                    .asData
+                    ?.value[scannedPage] ??
+                const <AyahPageCoord>[]
+          : const <AyahPageCoord>[];
+      final matchCoord = coords.where((c) => c.ayaId == match.id).firstOrNull;
       if (scannedPage != _currentPage) {
-        _jumpToPage(edition, scannedPage, isSpread: isSpread);
+        _jumpToPage(
+          edition,
+          scannedPage,
+          isSpread: isSpread,
+          coord: matchCoord,
+        );
+      } else if (matchCoord != null) {
+        setState(() => _highlightedCoord = matchCoord);
       }
     }
   }
@@ -314,193 +416,16 @@ class _ScannedMushafReaderScreenState
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   if (mounted) {
-                    unawaited(_showAyahQuickMenu(ayah));
+                    setState(() {
+                      _selectedAyah = ayah;
+                      _showChrome = true;
+                    });
                   }
                 },
               );
             },
           );
         },
-      ),
-    );
-  }
-
-  Future<void> _showAyahQuickMenu(AyahEntry ayah) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'سورة ${ayah.surahNameAr} • آية ${ayah.ayahNumber}',
-                style: Theme.of(sheetContext).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                ayah.textUthmani,
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: ayah.riwayah == QuranRiwayah.warsh
-                      ? AppConstants.warshFontFamily
-                      : AppConstants.quranFontFamily,
-                  fontSize: 19,
-                  height: 1.9,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      if (mounted) {
-                        unawaited(showTafsirSheet(context, ayah));
-                      }
-                    },
-                    icon: const Icon(Icons.menu_book_outlined, size: 18),
-                    label: const Text('التفسير'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () {
-                      final selected = QuranReciter.byId(
-                        ref.read(selectedReciterIdProvider),
-                      );
-                      final reciter =
-                          ayah.riwayah == QuranRiwayah.warsh &&
-                              selected.supportsAyahByAyah
-                          ? QuranReciter.byId('yassen_warsh')
-                          : selected;
-                      final surahs =
-                          ref.read(surahsProvider).asData?.value ?? const [];
-                      final totalAyahs =
-                          surahs
-                              .where((s) => s.id == ayah.surahId)
-                              .map((s) => s.ayahCount)
-                              .firstOrNull ??
-                          ayah.ayahNumber;
-                      unawaited(
-                        ref
-                            .read(quranAudioHandlerProvider)
-                            .playSurah(
-                              reciter: reciter,
-                              surahId: ayah.surahId,
-                              surahNameAr: ayah.surahNameAr,
-                              totalAyahs: totalAyahs,
-                              startAyah: ayah.riwayah == QuranRiwayah.warsh
-                                  ? 1
-                                  : ayah.ayahNumber,
-                            ),
-                      );
-                      Navigator.of(sheetContext).pop();
-                    },
-                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                    label: const Text('تشغيل التلاوة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await ref
-                          .read(quranBookmarkActionsProvider)
-                          .save(
-                            surahId: ayah.surahId,
-                            ayahNumber: ayah.ayahNumber,
-                            pageNumber: ayah.pageNumber,
-                            colorHex: BookmarkColorOption.gold.argb,
-                          );
-                      if (sheetContext.mounted) {
-                        Navigator.of(sheetContext).pop();
-                      }
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('تم حفظ العلامة المرجعية.'),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                    label: const Text('علامة مرجعية'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      if (mounted) {
-                        unawaited(showTadabburEditorSheet(context, ayah: ayah));
-                      }
-                    },
-                    icon: const Icon(Icons.edit_note_rounded, size: 18),
-                    label: const Text('تدبر / ملاحظة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      if (mounted) {
-                        unawaited(showMutashabihatSheet(context, ayah));
-                      }
-                    },
-                    icon: const Icon(Icons.compare_arrows_rounded, size: 18),
-                    label: const Text('المتشابهات'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      if (mounted) {
-                        unawaited(
-                          showRecitationRecorderSheet(
-                            context,
-                            surahId: ayah.surahId,
-                            surahNameAr: ayah.surahNameAr,
-                            ayahNumber: ayah.ayahNumber,
-                            pageNumber: ayah.pageNumber,
-                            riwayah: ayah.riwayah,
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.mic_none_rounded, size: 18),
-                    label: const Text('تسجيل تلاوتي'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetContext).pop();
-                      context.push(
-                        '${AppRoutes.quranShareCard}?surah=${ayah.surahId}&ayah=${ayah.ayahNumber}',
-                      );
-                    },
-                    icon: const Icon(Icons.image_outlined, size: 18),
-                    label: const Text('بطاقة صورة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      unawaited(
-                        SharePlus.instance.share(
-                          ShareParams(
-                            text:
-                                '${ayah.textUthmani}\n[سورة ${ayah.surahNameAr}: ${ayah.ayahNumber}]',
-                          ),
-                        ),
-                      );
-                      Navigator.of(sheetContext).pop();
-                    },
-                    icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('مشاركة نص'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -541,7 +466,10 @@ class _ScannedMushafReaderScreenState
       }
     }
     if (matched != null) {
-      await _showAyahQuickMenu(matched);
+      setState(() {
+        _selectedAyah = matched;
+        _showChrome = true;
+      });
     }
   }
 
@@ -848,6 +776,13 @@ class _ScannedMushafReaderScreenState
                           ),
                         ),
                         IconButton(
+                          tooltip: 'الفهرس والانتقال السريع',
+                          onPressed: () => unawaited(
+                            _openIndexSheet(edition, isSpread: isSpread),
+                          ),
+                          icon: Icon(Icons.menu_open_rounded, color: chromeFg),
+                        ),
+                        IconButton(
                           tooltip: 'التبديل إلى المصحف النصي',
                           onPressed: () => context.pushReplacement(
                             '${AppRoutes.quranRead}?page=$textPage',
@@ -900,7 +835,42 @@ class _ScannedMushafReaderScreenState
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const QuranMiniPlayer(),
+                      if (_selectedAyah != null)
+                        Builder(
+                          builder: (context) {
+                            final sel = _selectedAyah!;
+                            final surahs =
+                                ref.watch(surahsProvider).asData?.value ??
+                                const <SurahInfo>[];
+                            final totalInSurah =
+                                surahs
+                                    .where((s) => s.id == sel.surahId)
+                                    .map((s) => s.ayahCount)
+                                    .firstOrNull ??
+                                sel.ayahNumber;
+                            final existingBm = bookmarks
+                                .where(
+                                  (b) =>
+                                      b.riwayah == sel.riwayah &&
+                                      b.surahId == sel.surahId &&
+                                      b.ayahNumber == sel.ayahNumber,
+                                )
+                                .firstOrNull;
+                            return AyahQuickActionBar(
+                              ayah: sel,
+                              totalAyahsInSurah: totalInSurah,
+                              existingBookmark: existingBm,
+                              onClose: () =>
+                                  setState(() => _selectedAyah = null),
+                              onOpenTafsir: () =>
+                                  unawaited(showTafsirSheet(context, sel)),
+                            );
+                          },
+                        ),
+                      MushafAudioBar(
+                        textRiwayah: edition.riwayah,
+                        compact: true,
+                      ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
                         child: Column(
@@ -911,6 +881,20 @@ class _ScannedMushafReaderScreenState
                               runSpacing: 6,
                               alignment: WrapAlignment.center,
                               children: [
+                                ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: const Icon(
+                                    Icons.menu_open_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text('الفهرس'),
+                                  onPressed: () => unawaited(
+                                    _openIndexSheet(
+                                      edition,
+                                      isSpread: isSpread,
+                                    ),
+                                  ),
+                                ),
                                 ActionChip(
                                   visualDensity: VisualDensity.compact,
                                   avatar: const Icon(
@@ -967,14 +951,29 @@ class _ScannedMushafReaderScreenState
                                   ),
                                 ),
                                 Expanded(
-                                  child: Text(
-                                    'صفحة $pageNumText / $totalText',
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: chromeFg,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => unawaited(
+                                      _openIndexSheet(
+                                        edition,
+                                        isSpread: isSpread,
+                                        initialTabIndex: 2,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 6,
+                                      ),
+                                      child: Text(
+                                        'صفحة $pageNumText / $totalText',
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                              color: chromeFg,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 IconButton(

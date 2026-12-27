@@ -201,6 +201,39 @@ final hizbListProvider = FutureProvider<List<HizbSummary>>((ref) async {
   );
 });
 
+final hizbQuarterListProvider = FutureProvider<List<HizbQuarterSummary>>((
+  ref,
+) async {
+  final riwayah = ref.watch(quranRiwayahProvider);
+  await ref.watch(activeQuranSeedProvider.future);
+  final result = await ref
+      .watch(quranRepositoryProvider)
+      .getHizbQuarterList(riwayah: riwayah);
+  return result.when(
+    success: (data) => data,
+    failure: (failure) => throw failure,
+  );
+});
+
+/// Controls whether tapping an ayah opens the quick action bar immediately
+/// (`true`, default) or requires a long-press (`false`).
+final class QuranAyahSingleTapNotifier extends Notifier<bool> {
+  static const _kKey = 'quran_ayah_single_tap';
+
+  @override
+  bool build() => ref.watch(sharedPreferencesProvider).getBool(_kKey) ?? true;
+
+  Future<void> setEnabled({required bool enabled}) async {
+    state = enabled;
+    await ref.read(sharedPreferencesProvider).setBool(_kKey, enabled);
+  }
+}
+
+final quranAyahSingleTapProvider =
+    NotifierProvider<QuranAyahSingleTapNotifier, bool>(
+      QuranAyahSingleTapNotifier.new,
+    );
+
 final mushafPageProvider = FutureProvider.family<MushafPageData, int>((
   ref,
   pageNumber,

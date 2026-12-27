@@ -7,17 +7,27 @@ import 'package:just_audio/just_audio.dart';
 
 import '../../live_radio/domain/radio_entities.dart';
 import '../domain/audio_entities.dart';
+import '../domain/quran_entities.dart';
 import 'android_auto_media_tree.dart';
 import 'audio_download_manager.dart';
+import 'ayah_audio_cache_manager.dart';
+import 'ayat_timing_repository.dart';
 
 /// Background-capable Quran audio handler integrating `audio_service`,
 /// `just_audio`, and explicit `audio_session` Audio Focus management.
+///
+/// Implements the 3-tier hybrid ayah engine:
+/// 1. Direct Verse-by-Verse (`EveryAyah`, cached atomically per ayah).
+/// 2. MP3Quran Ayat Timing v3 exact millisecond seek + live tracking.
+/// 3. Safe Full-Surah fallback with clear status metadata.
 ///
 /// Always cancels every [StreamSubscription] and disposes [AudioPlayer] in
 /// [dispose] to guarantee zero memory leaks.
 class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   QuranAudioHandler({
     required this._downloadManager,
+    this._timingRepository,
+    this._ayahCacheManager,
     AudioPlayer? player,
     this.portraitFileResolver,
     this.onPositionSaved,
@@ -46,6 +56,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       _player.positionStream.listen((position) {
         if (!_snapshot.isLiveStream) {
           _emit(_snapshot.copyWith(position: position));
+          _handleTimingPosition(position);
           _maybeSaveResumePosition(position);
         }
       }),
@@ -125,22 +136,57 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     );
     _subscriptions.add(
       _player.currentIndexStream.listen((index) {
-        if (index == null || !_snapshot.isAyahByAyah) {
+        if (index == null ||
+            _snapshot.playbackTier != AyahPlaybackTier.verseByVerse) {
           return;
         }
         final ayah = index + 1;
-        if (_snapshot.repeatMode == AudioRepeatMode.range &&
-            ayah > _snapshot.rangeEndAyah) {
-          unawaited(seekToAyah(_snapshot.rangeStartAyah));
+        if (!_manualAyahTransition &&
+            _snapshot.repeatMode == AudioRepeatMode.ayah &&
+            _snapshot.repeatCount.count > 1 &&
+            ayah != _snapshot.ayahNumber &&
+            _snapshot.currentRepeatIteration < _snapshot.repeatCount.count) {
+          final nextIter = _snapshot.currentRepeatIteration + 1;
+          _manualAyahTransition = true;
+          _emit(_snapshot.copyWith(currentRepeatIteration: nextIter));
+          unawaited(
+            _player
+                .seek(Duration.zero, index: _snapshot.ayahNumber - 1)
+                .whenComplete(() => _manualAyahTransition = false),
+          );
           return;
         }
-        _emit(_snapshot.copyWith(ayahNumber: ayah));
+        if (!_manualAyahTransition &&
+            _snapshot.repeatMode == AudioRepeatMode.range &&
+            ayah > _snapshot.rangeEndAyah) {
+          final canLoop =
+              _snapshot.repeatCount == AyahRepeatCount.infinite ||
+              _snapshot.currentRepeatIteration < _snapshot.repeatCount.count;
+          if (canLoop) {
+            final nextIter = _snapshot.currentRepeatIteration + 1;
+            _emit(_snapshot.copyWith(currentRepeatIteration: nextIter));
+            unawaited(seekToAyah(_snapshot.rangeStartAyah));
+            return;
+          }
+        }
+        _manualAyahTransition = false;
+        _emit(
+          _snapshot.copyWith(
+            ayahNumber: ayah,
+            currentRepeatIteration: ayah == _snapshot.ayahNumber
+                ? _snapshot.currentRepeatIteration
+                : 1,
+          ),
+        );
+        _cacheVerseInBackground(ayah);
         _updateMediaItem();
       }),
     );
   }
 
   final AudioDownloadManager _downloadManager;
+  final AyatTimingRepository? _timingRepository;
+  final AyahAudioCacheManager? _ayahCacheManager;
   final AudioPlayer _player;
   final Future<Uri?> Function(QuranReciter reciter)? portraitFileResolver;
   final void Function(
@@ -163,6 +209,12 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _wasPlayingBeforeInterruption = false;
   bool _disposed = false;
   bool _userPausedOrStopped = false;
+  bool _manualAyahTransition = false;
+  bool _isTimingSeeking = false;
+  int _playbackToken = 0;
+  SurahAyatTiming? _activeTiming;
+  List<int>? _activeWarshHafsRefs;
+  QuranRiwayah _activeTextRiwayah = QuranRiwayah.hafs;
   Timer? _sleepTimer;
   Timer? _reconnectTimer;
   int _reconnectAttempts = 0;
@@ -389,6 +441,519 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
+  void _cacheVerseInBackground(int displayAyahNumber) {
+    final cache = _ayahCacheManager;
+    final reciter = _snapshot.reciter;
+    if (cache == null ||
+        _snapshot.playbackTier != AyahPlaybackTier.verseByVerse ||
+        !reciter.supportsAyahByAyah) {
+      return;
+    }
+    final audioAyah = reciter.resolveAudioAyahNumber(
+      displayAyahNumber,
+      isWarshText: _activeTextRiwayah == QuranRiwayah.warsh,
+      hafsRefAyahs: _activeWarshHafsRefs,
+    );
+    final url = reciter.ayahUrl(_snapshot.surahId, audioAyah);
+    if (url == null) {
+      return;
+    }
+    unawaited(
+      cache.cacheAyah(
+        reciterId: reciter.id,
+        surahId: _snapshot.surahId,
+        ayahNumber: audioAyah,
+        url: url,
+      ),
+    );
+  }
+
+  void _handleTimingPosition(Duration position) {
+    final timing = _activeTiming;
+    if (_snapshot.playbackTier != AyahPlaybackTier.ayatTiming ||
+        timing == null ||
+        timing.isEmpty ||
+        _isTimingSeeking ||
+        (!_snapshot.isPlaying && !_player.playing)) {
+      return;
+    }
+
+    // 1. Single-ayah repeat loop (`3× / 5× / ∞`) inside full-surah MP3.
+    if (_snapshot.repeatMode == AudioRepeatMode.ayah) {
+      final entry = timing.entryFor(_snapshot.ayahNumber);
+      if (entry != null && position >= entry.endTime) {
+        final canLoop =
+            _snapshot.repeatCount == AyahRepeatCount.infinite ||
+            _snapshot.currentRepeatIteration < _snapshot.repeatCount.count;
+        if (canLoop) {
+          final nextIter = _snapshot.currentRepeatIteration + 1;
+          _isTimingSeeking = true;
+          _emit(
+            _snapshot.copyWith(
+              currentRepeatIteration: nextIter,
+              position: entry.startTime,
+            ),
+          );
+          unawaited(
+            _player
+                .seek(entry.startTime)
+                .whenComplete(() => _isTimingSeeking = false),
+          );
+          return;
+        }
+        // Finished requested finite repetitions — move to next ayah naturally.
+        _emit(_snapshot.copyWith(currentRepeatIteration: 1));
+      }
+    }
+
+    // 2. Range repeat loop (`rangeStartAyah..rangeEndAyah`) inside timed MP3.
+    if (_snapshot.repeatMode == AudioRepeatMode.range) {
+      final startEntry = timing.entryFor(_snapshot.rangeStartAyah);
+      final endEntry = timing.entryFor(_snapshot.rangeEndAyah);
+      if (startEntry != null &&
+          endEntry != null &&
+          position >= endEntry.endTime) {
+        final canLoop =
+            _snapshot.repeatCount == AyahRepeatCount.infinite ||
+            _snapshot.currentRepeatIteration < _snapshot.repeatCount.count;
+        if (canLoop) {
+          final nextIter = _snapshot.currentRepeatIteration + 1;
+          _isTimingSeeking = true;
+          _emit(
+            _snapshot.copyWith(
+              ayahNumber: startEntry.ayahNumber,
+              currentRepeatIteration: nextIter,
+              position: startEntry.startTime,
+            ),
+          );
+          unawaited(
+            _player
+                .seek(startEntry.startTime)
+                .whenComplete(() => _isTimingSeeking = false),
+          );
+          return;
+        }
+      }
+    }
+
+    // 3. Live highlight auto-follow from millisecond position.
+    final active = timing.findAyahAt(position);
+    if (active != null && active.ayahNumber != _snapshot.ayahNumber) {
+      final clamped = active.ayahNumber.clamp(1, _snapshot.totalAyahs);
+      _emit(_snapshot.copyWith(ayahNumber: clamped, currentRepeatIteration: 1));
+      _updateMediaItem();
+    }
+  }
+
+  /// Starts playing from a specific ayah using the 3-tier hybrid engine:
+  /// 1. Direct Verse-by-Verse (`EveryAyah`, atomic per-ayah disk cache).
+  /// 2. MP3Quran Ayat Timing v3 (exact ms seek & live auto-follow).
+  /// 3. Safe full-surah fallback with explicit notice.
+  Future<void> playFromAyah({
+    required QuranReciter reciter,
+    required int surahId,
+    required String surahNameAr,
+    required int totalAyahs,
+    required int startAyah,
+    QuranRiwayah textRiwayah = QuranRiwayah.hafs,
+    List<int>? warshHafsRefs,
+    AudioRepeatMode? repeatMode,
+    AyahRepeatCount? repeatCount,
+    int? rangeStartAyah,
+    int? rangeEndAyah,
+  }) async {
+    final token = ++_playbackToken;
+    _saveResumeNow();
+    _cancelReconnect();
+    _userPausedOrStopped = false;
+    _manualAyahTransition = false;
+    _isTimingSeeking = false;
+    _activeLiveId = null;
+    _activeLiveTitle = null;
+    _activeLiveSubtitle = null;
+    _activeLiveUrl = null;
+    _surahQueue = const [];
+    _surahQueueIndex = -1;
+    _activeTiming = null;
+    _activeTextRiwayah = textRiwayah;
+    _activeWarshHafsRefs = warshHafsRefs;
+    await _ensureAudioSession();
+    if (_disposed || token != _playbackToken) {
+      return;
+    }
+
+    final safeTotal = totalAyahs.clamp(1, 286);
+    final safeStart = startAyah.clamp(1, safeTotal);
+    final effectiveRepeatMode = repeatMode ?? _snapshot.repeatMode;
+    final effectiveRepeatCount = repeatCount ?? _snapshot.repeatCount;
+    final safeRangeStart = (rangeStartAyah ?? safeStart).clamp(1, safeTotal);
+    final safeRangeEnd = (rangeEndAyah ?? safeTotal).clamp(
+      safeRangeStart,
+      safeTotal,
+    );
+
+    if (!reciter.hasSurah(surahId)) {
+      _emit(
+        _snapshot.copyWith(
+          isActive: true,
+          isPlaying: false,
+          isBuffering: false,
+          isAyahByAyah: false,
+          playbackTier: AyahPlaybackTier.fullSurah,
+          isLiveStream: false,
+          streamStatus: LiveStreamStatus.idle,
+          clearLiveStation: true,
+          clearCustomMeta: true,
+          clearTimingFallbackNotice: true,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          ayahNumber: safeStart,
+          totalAyahs: safeTotal,
+          errorMessage: 'هذه السورة غير متاحة حالياً في تسجيل هذا القارئ.',
+        ),
+      );
+      return;
+    }
+
+    // Prefer exact native Warsh timing when reading Warsh text & reciter has
+    // verified MP3Quran Ayat Timing (unless the reciter uses native Warsh EveryAyah).
+    final preferTimingOverEveryAyah =
+        textRiwayah == QuranRiwayah.warsh &&
+        !reciter.usesWarshAyahNumbering &&
+        reciter.supportsAyatTiming;
+
+    // ─── Tier 1: Direct Verse-by-Verse (`EveryAyah`) ────────────────────────
+    if (reciter.supportsAyahByAyah && !preferTimingOverEveryAyah) {
+      await _startVerseByVerse(
+        token: token,
+        reciter: reciter,
+        surahId: surahId,
+        surahNameAr: surahNameAr,
+        totalAyahs: safeTotal,
+        startAyah: safeStart,
+        repeatMode: effectiveRepeatMode,
+        repeatCount: effectiveRepeatCount,
+        rangeStartAyah: safeRangeStart,
+        rangeEndAyah: safeRangeEnd,
+        textRiwayah: textRiwayah,
+        warshHafsRefs: warshHafsRefs,
+      );
+      return;
+    }
+
+    // ─── Tier 2: MP3Quran Ayat Timing v3 exact ms seeking ───────────────────
+    if (reciter.supportsAyatTiming && _timingRepository != null) {
+      _activeArtworkUri = null;
+      _emit(
+        _snapshot.copyWith(
+          isActive: true,
+          isBuffering: true,
+          isAyahByAyah: true,
+          playbackTier: AyahPlaybackTier.ayatTiming,
+          repeatMode: effectiveRepeatMode,
+          repeatCount: effectiveRepeatCount,
+          currentRepeatIteration: 1,
+          isLiveStream: false,
+          streamStatus: LiveStreamStatus.idle,
+          clearLiveStation: true,
+          clearCustomMeta: true,
+          clearTimingFallbackNotice: true,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          ayahNumber: safeStart,
+          totalAyahs: safeTotal,
+          rangeStartAyah: safeRangeStart,
+          rangeEndAyah: safeRangeEnd,
+          clearError: true,
+        ),
+      );
+      _updateMediaItem();
+      unawaited(_resolveArtworkFor(reciter));
+
+      final timingRes = await _timingRepository.getTiming(
+        readId: reciter.ayatTimingReadId!,
+        surahId: surahId,
+      );
+      if (_disposed || token != _playbackToken) {
+        return;
+      }
+
+      final timing = timingRes.valueOrNull;
+      final targetEntry = timing?.entryFor(safeStart);
+      if (timing != null && targetEntry != null) {
+        _activeTiming = timing;
+        final localFile = await _downloadManager.getLocalSurahFile(
+          reciter.id,
+          surahId,
+        );
+        if (_disposed || token != _playbackToken) {
+          return;
+        }
+        final useOffline = localFile != null;
+        _emit(
+          _snapshot.copyWith(
+            isPlayingOffline: useOffline,
+            position: targetEntry.startTime,
+            clearTimingFallbackNotice: true,
+          ),
+        );
+        try {
+          if (useOffline) {
+            await _player.setAudioSource(
+              AudioSource.file(localFile.path),
+              initialPosition: targetEntry.startTime,
+            );
+          } else {
+            await _player.setAudioSource(
+              AudioSource.uri(Uri.parse(reciter.surahUrl(surahId))),
+              initialPosition: targetEntry.startTime,
+            );
+          }
+          await _applyLoopMode(effectiveRepeatMode);
+          await _player.setSpeed(_snapshot.speed);
+          await _player.play();
+        } on Object {
+          _emit(
+            _snapshot.copyWith(
+              isBuffering: false,
+              isPlaying: false,
+              errorMessage: 'تعذّر تشغيل التلاوة. تحقّق من اتصال الإنترنت أو حمّل السورة للاستماع بدون إنترنت.',
+            ),
+          );
+        }
+        return;
+      }
+
+      // If timing unavailable and reciter ALSO supports EveryAyah, try Tier 1!
+      if (reciter.supportsAyahByAyah) {
+        await _startVerseByVerse(
+          token: token,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          totalAyahs: safeTotal,
+          startAyah: safeStart,
+          repeatMode: effectiveRepeatMode,
+          repeatCount: effectiveRepeatCount,
+          rangeStartAyah: safeRangeStart,
+          rangeEndAyah: safeRangeEnd,
+          textRiwayah: textRiwayah,
+          warshHafsRefs: warshHafsRefs,
+        );
+        return;
+      }
+    }
+
+    // ─── Tier 3: Safe Full-Surah Fallback ───────────────────────────────────
+    await _startFullSurahFallback(
+      token: token,
+      reciter: reciter,
+      surahId: surahId,
+      surahNameAr: surahNameAr,
+      totalAyahs: safeTotal,
+      notice: reciter.supportsAyatTiming
+          ? 'تعذّر جلب توقيت الآيات حالياً — يتم تشغيل السورة كاملة.'
+          : 'تلاوة بالسورة كاملة لهذا القارئ.',
+    );
+  }
+
+  Future<void> _startVerseByVerse({
+    required int token,
+    required QuranReciter reciter,
+    required int surahId,
+    required String surahNameAr,
+    required int totalAyahs,
+    required int startAyah,
+    required AudioRepeatMode repeatMode,
+    required AyahRepeatCount repeatCount,
+    required int rangeStartAyah,
+    required int rangeEndAyah,
+    required QuranRiwayah textRiwayah,
+    List<int>? warshHafsRefs,
+  }) async {
+    try {
+      final cache = _ayahCacheManager;
+      final cachedStart = cache != null
+          ? await cache.getLocalAyahFile(
+              reciter.id,
+              surahId,
+              reciter.resolveAudioAyahNumber(
+                startAyah,
+                isWarshText: textRiwayah == QuranRiwayah.warsh,
+                hafsRefAyahs: startAyah == 1 ? warshHafsRefs : null,
+              ),
+            )
+          : null;
+      if (_disposed || token != _playbackToken) {
+        return;
+      }
+
+      _activeArtworkUri = null;
+      _activeTiming = null;
+      _emit(
+        _snapshot.copyWith(
+          isActive: true,
+          isBuffering: true,
+          isAyahByAyah: true,
+          playbackTier: AyahPlaybackTier.verseByVerse,
+          repeatMode: repeatMode,
+          repeatCount: repeatCount,
+          currentRepeatIteration: 1,
+          isPlayingOffline: cachedStart != null,
+          isLiveStream: false,
+          streamStatus: LiveStreamStatus.idle,
+          clearLiveStation: true,
+          clearCustomMeta: true,
+          clearTimingFallbackNotice: true,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          ayahNumber: startAyah,
+          totalAyahs: totalAyahs,
+          position: Duration.zero,
+          duration: Duration.zero,
+          rangeStartAyah: rangeStartAyah,
+          rangeEndAyah: rangeEndAyah,
+          clearError: true,
+        ),
+      );
+      _updateMediaItem();
+      unawaited(_resolveArtworkFor(reciter));
+
+      final sources = <AudioSource>[];
+      for (var ayah = 1; ayah <= totalAyahs; ayah++) {
+        final audioAyah = reciter.resolveAudioAyahNumber(
+          ayah,
+          isWarshText: textRiwayah == QuranRiwayah.warsh,
+          hafsRefAyahs: ayah == startAyah ? warshHafsRefs : null,
+        );
+        final local = cache != null
+            ? await cache.getLocalAyahFile(reciter.id, surahId, audioAyah)
+            : null;
+        if (local != null) {
+          sources.add(AudioSource.file(local.path));
+        } else {
+          sources.add(
+            AudioSource.uri(Uri.parse(reciter.ayahUrl(surahId, audioAyah)!)),
+          );
+        }
+      }
+      if (_disposed || token != _playbackToken) {
+        return;
+      }
+      _manualAyahTransition = true;
+      await _player.setAudioSources(
+        sources,
+        initialIndex: startAyah - 1,
+        initialPosition: Duration.zero,
+      );
+      _manualAyahTransition = false;
+      _cacheVerseInBackground(startAyah);
+      await _applyLoopMode(repeatMode);
+      await _player.setSpeed(_snapshot.speed);
+      await _player.play();
+    } on Object {
+      _manualAyahTransition = false;
+      _emit(
+        _snapshot.copyWith(
+          isBuffering: false,
+          isPlaying: false,
+          errorMessage: 'تعذّر تشغيل التلاوة. تحقّق من اتصال الإنترنت أو حمّل السورة للاستماع بدون إنترنت.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _startFullSurahFallback({
+    required int token,
+    required QuranReciter reciter,
+    required int surahId,
+    required String surahNameAr,
+    required int totalAyahs,
+    required String notice,
+  }) async {
+    try {
+      final localFile = await _downloadManager.getLocalSurahFile(
+        reciter.id,
+        surahId,
+      );
+      if (_disposed || token != _playbackToken) {
+        return;
+      }
+      final useOffline = localFile != null;
+      _activeArtworkUri = null;
+      _activeTiming = null;
+      _emit(
+        _snapshot.copyWith(
+          isActive: true,
+          isBuffering: true,
+          isAyahByAyah: false,
+          playbackTier: AyahPlaybackTier.fullSurah,
+          timingFallbackNotice: notice,
+          isPlayingOffline: useOffline,
+          isLiveStream: false,
+          streamStatus: LiveStreamStatus.idle,
+          clearLiveStation: true,
+          clearCustomMeta: true,
+          reciter: reciter,
+          surahId: surahId,
+          surahNameAr: surahNameAr,
+          ayahNumber: 1,
+          totalAyahs: totalAyahs,
+          position: Duration.zero,
+          duration: Duration.zero,
+          clearError: true,
+        ),
+      );
+      _updateMediaItem();
+      unawaited(_resolveArtworkFor(reciter));
+
+      if (useOffline) {
+        await _player.setAudioSource(AudioSource.file(localFile.path));
+      } else {
+        await _player.setAudioSource(
+          AudioSource.uri(Uri.parse(reciter.surahUrl(surahId))),
+        );
+      }
+      await _applyLoopMode(_snapshot.repeatMode);
+      await _player.setSpeed(_snapshot.speed);
+      await _player.play();
+    } on Object {
+      _emit(
+        _snapshot.copyWith(
+          isBuffering: false,
+          isPlaying: false,
+          errorMessage: 'تعذّر تشغيل التلاوة. تحقّق من اتصال الإنترنت أو حمّل السورة للاستماع بدون إنترنت.',
+        ),
+      );
+    }
+  }
+
+  /// Switches the active reciter mid-playback while preserving the current
+  /// surah and ayah position via the hybrid engine.
+  Future<void> switchReciterKeepingAyah(
+    QuranReciter newReciter, {
+    QuranRiwayah? textRiwayah,
+  }) async {
+    if (!_snapshot.isPlayingQuranAudio) {
+      return;
+    }
+    await playFromAyah(
+      reciter: newReciter,
+      surahId: _snapshot.surahId,
+      surahNameAr: _snapshot.surahNameAr,
+      totalAyahs: _snapshot.totalAyahs,
+      startAyah: _snapshot.ayahNumber,
+      textRiwayah: textRiwayah ?? _activeTextRiwayah,
+      repeatMode: _snapshot.repeatMode,
+      repeatCount: _snapshot.repeatCount,
+      rangeStartAyah: _snapshot.rangeStartAyah,
+      rangeEndAyah: _snapshot.rangeEndAyah,
+    );
+  }
+
   /// Starts playing a surah (prefers offline downloaded MP3 if available,
   /// otherwise ayah-by-ayah for Hafs or full-surah stream for Warsh/MP3 library).
   Future<void> playSurah({
@@ -401,18 +966,25 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     bool preserveQueue = false,
     Duration initialPosition = Duration.zero,
   }) async {
+    final token = ++_playbackToken;
     _saveResumeNow();
     _cancelReconnect();
     _userPausedOrStopped = false;
+    _manualAyahTransition = false;
+    _isTimingSeeking = false;
     _activeLiveId = null;
     _activeLiveTitle = null;
     _activeLiveSubtitle = null;
     _activeLiveUrl = null;
+    _activeTiming = null;
     if (!preserveQueue) {
       _surahQueue = const [];
       _surahQueueIndex = -1;
     }
     await _ensureAudioSession();
+    if (_disposed || token != _playbackToken) {
+      return;
+    }
     final safeStart = startAyah.clamp(1, totalAyahs);
     if (!reciter.hasSurah(surahId)) {
       _emit(
@@ -420,10 +992,12 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
           isActive: true,
           isPlaying: false,
           isBuffering: false,
+          playbackTier: AyahPlaybackTier.fullSurah,
           isLiveStream: false,
           streamStatus: LiveStreamStatus.idle,
           clearLiveStation: true,
           clearCustomMeta: true,
+          clearTimingFallbackNotice: true,
           reciter: reciter,
           surahId: surahId,
           surahNameAr: surahNameAr,
@@ -438,6 +1012,9 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         reciter.id,
         surahId,
       );
+      if (_disposed || token != _playbackToken) {
+        return;
+      }
 
       final useOffline = localFile != null;
       final useAyahByAyah =
@@ -449,11 +1026,16 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
           isActive: true,
           isBuffering: true,
           isAyahByAyah: useAyahByAyah,
+          playbackTier: useAyahByAyah
+              ? AyahPlaybackTier.verseByVerse
+              : AyahPlaybackTier.fullSurah,
+          currentRepeatIteration: 1,
           isPlayingOffline: useOffline,
           isLiveStream: false,
           streamStatus: LiveStreamStatus.idle,
           clearLiveStation: true,
           clearCustomMeta: true,
+          clearTimingFallbackNotice: true,
           reciter: reciter,
           surahId: surahId,
           surahNameAr: surahNameAr,
@@ -675,10 +1257,13 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.setLoopMode(LoopMode.off);
       return;
     }
+    final isVerse = _snapshot.playbackTier == AyahPlaybackTier.verseByVerse;
     final loop = switch (mode) {
       AudioRepeatMode.off => LoopMode.off,
       AudioRepeatMode.ayah =>
-        _snapshot.isAyahByAyah ? LoopMode.one : LoopMode.off,
+        (isVerse && _snapshot.repeatCount == AyahRepeatCount.infinite)
+            ? LoopMode.one
+            : LoopMode.off,
       AudioRepeatMode.range => LoopMode.off,
       AudioRepeatMode.surah => LoopMode.all,
     };
@@ -754,8 +1339,27 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> setQuranRepeatMode(AudioRepeatMode mode) async {
-    _emit(_snapshot.copyWith(repeatMode: mode));
+    _emit(_snapshot.copyWith(repeatMode: mode, currentRepeatIteration: 1));
     await _applyLoopMode(mode);
+  }
+
+  /// Sets the loop count (`1×`, `3×`, `5×`, or `∞`) for ayah and range repeat.
+  Future<void> setRepeatCount(AyahRepeatCount count) async {
+    final nextMode = count == AyahRepeatCount.once
+        ? (_snapshot.repeatMode == AudioRepeatMode.ayah
+              ? AudioRepeatMode.off
+              : _snapshot.repeatMode)
+        : (_snapshot.repeatMode == AudioRepeatMode.range
+              ? AudioRepeatMode.range
+              : AudioRepeatMode.ayah);
+    _emit(
+      _snapshot.copyWith(
+        repeatCount: count,
+        repeatMode: nextMode,
+        currentRepeatIteration: 1,
+      ),
+    );
+    await _applyLoopMode(nextMode);
   }
 
   @override
@@ -772,6 +1376,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> setAyahRange({
     required int startAyah,
     required int endAyah,
+    AyahRepeatCount? count,
   }) async {
     final safeStart = startAyah.clamp(1, _snapshot.totalAyahs);
     final safeEnd = endAyah.clamp(safeStart, _snapshot.totalAyahs);
@@ -780,6 +1385,8 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         rangeStartAyah: safeStart,
         rangeEndAyah: safeEnd,
         repeatMode: AudioRepeatMode.range,
+        repeatCount: count ?? AyahRepeatCount.infinite,
+        currentRepeatIteration: 1,
       ),
     );
     await _applyLoopMode(AudioRepeatMode.range);
@@ -799,8 +1406,41 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     final target = ayahNumber.clamp(1, _snapshot.totalAyahs);
-    await _player.seek(Duration.zero, index: target - 1);
-    _emit(_snapshot.copyWith(ayahNumber: target, position: Duration.zero));
+    if (_snapshot.playbackTier == AyahPlaybackTier.ayatTiming &&
+        _activeTiming != null) {
+      final entry = _activeTiming!.entryFor(target);
+      if (entry != null) {
+        _isTimingSeeking = true;
+        _emit(
+          _snapshot.copyWith(
+            ayahNumber: target,
+            position: entry.startTime,
+            currentRepeatIteration: 1,
+          ),
+        );
+        try {
+          await _player.seek(entry.startTime);
+        } finally {
+          _isTimingSeeking = false;
+        }
+        _updateMediaItem();
+      }
+      return;
+    }
+    _manualAyahTransition = true;
+    try {
+      await _player.seek(Duration.zero, index: target - 1);
+    } finally {
+      _manualAyahTransition = false;
+    }
+    _emit(
+      _snapshot.copyWith(
+        ayahNumber: target,
+        position: Duration.zero,
+        currentRepeatIteration: 1,
+      ),
+    );
+    _cacheVerseInBackground(target);
     _updateMediaItem();
   }
 
@@ -829,8 +1469,12 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> stop() async {
+    _playbackToken++;
     _saveResumeNow();
     _userPausedOrStopped = true;
+    _manualAyahTransition = false;
+    _isTimingSeeking = false;
+    _activeTiming = null;
     _cancelReconnect();
     _activeLiveId = null;
     _activeLiveTitle = null;
@@ -846,6 +1490,8 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         isBuffering: false,
         isLiveStream: false,
         streamStatus: LiveStreamStatus.idle,
+        currentRepeatIteration: 1,
+        clearTimingFallbackNotice: true,
         clearLiveStation: true,
         clearCustomMeta: true,
       ),
@@ -902,8 +1548,16 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     if (_snapshot.isLiveStream || _snapshot.isDirectAudio) {
       return;
     }
-    if (_snapshot.isAyahByAyah && _player.hasNext) {
-      await _player.seekToNext();
+    if (_snapshot.playbackTier == AyahPlaybackTier.ayatTiming &&
+        _snapshot.ayahNumber < _snapshot.totalAyahs) {
+      await seekToAyah(_snapshot.ayahNumber + 1);
+    } else if (_snapshot.isAyahByAyah && _player.hasNext) {
+      _manualAyahTransition = true;
+      try {
+        await _player.seekToNext();
+      } finally {
+        _manualAyahTransition = false;
+      }
     } else if (_snapshot.isAyahByAyah &&
         _snapshot.ayahNumber < _snapshot.totalAyahs) {
       await seekToAyah(_snapshot.ayahNumber + 1);
@@ -929,8 +1583,16 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     if (_snapshot.isLiveStream || _snapshot.isDirectAudio) {
       return;
     }
-    if (_snapshot.isAyahByAyah && _player.hasPrevious) {
-      await _player.seekToPrevious();
+    if (_snapshot.playbackTier == AyahPlaybackTier.ayatTiming &&
+        _snapshot.ayahNumber > 1) {
+      await seekToAyah(_snapshot.ayahNumber - 1);
+    } else if (_snapshot.isAyahByAyah && _player.hasPrevious) {
+      _manualAyahTransition = true;
+      try {
+        await _player.seekToPrevious();
+      } finally {
+        _manualAyahTransition = false;
+      }
     } else if (_snapshot.isAyahByAyah && _snapshot.ayahNumber > 1) {
       await seekToAyah(_snapshot.ayahNumber - 1);
     } else if (!_snapshot.isAyahByAyah &&

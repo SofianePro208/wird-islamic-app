@@ -10,6 +10,8 @@ import '../../audio_library/presentation/audio_library_providers.dart';
 import '../../live_radio/presentation/radio_providers.dart';
 import '../data/android_auto_media_tree.dart';
 import '../data/audio_download_manager.dart';
+import '../data/ayah_audio_cache_manager.dart';
+import '../data/ayat_timing_repository.dart';
 import '../data/drift_tafsir_repository.dart';
 import '../data/quran_audio_handler.dart';
 import '../domain/audio_entities.dart';
@@ -27,12 +29,22 @@ final audioDownloadManagerProvider = Provider<AudioDownloadManager>((ref) {
   return AudioDownloadManager(dioClient: ref.watch(dioClientProvider));
 });
 
+final ayahAudioCacheManagerProvider = Provider<AyahAudioCacheManager>((ref) {
+  return AyahAudioCacheManager(dioClient: ref.watch(dioClientProvider));
+});
+
+final ayatTimingRepositoryProvider = Provider<AyatTimingRepository>((ref) {
+  return AyatTimingRepository(dioClient: ref.watch(dioClientProvider));
+});
+
 /// Overridden in `main()` after `AudioService.init`; falls back to a standalone
 /// [QuranAudioHandler] cleanly if uninitialized (e.g. during tests).
 final quranAudioHandlerProvider = Provider<QuranAudioHandler>((ref) {
   final cache = ref.watch(reciterPortraitCacheProvider);
   final handler = QuranAudioHandler(
     downloadManager: ref.watch(audioDownloadManagerProvider),
+    timingRepository: ref.watch(ayatTimingRepositoryProvider),
+    ayahCacheManager: ref.watch(ayahAudioCacheManagerProvider),
     portraitFileResolver: (reciter) async {
       final file = await cache.resolvePortrait(reciter);
       return file != null ? Uri.file(file.path) : null;

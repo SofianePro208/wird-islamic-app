@@ -9,6 +9,7 @@ import 'package:wird/app/theme/wird_design_tokens.dart';
 import 'package:wird/app/theme/wird_theme.dart';
 import 'package:wird/core/constants/app_constants.dart';
 import 'package:wird/core/database/app_database.dart';
+import 'package:wird/core/errors/failures.dart';
 import 'package:wird/core/errors/result.dart';
 import 'package:wird/core/providers/core_providers.dart';
 import 'package:wird/core/storage/user_preferences.dart';
@@ -158,6 +159,18 @@ final class _EmptyQuranRepository implements QuranRepository {
   Future<Result<List<HizbSummary>>> getHizbList({
     QuranRiwayah riwayah = QuranRiwayah.hafs,
   }) async => const Success<List<HizbSummary>>(<HizbSummary>[]);
+
+  @override
+  Future<Result<List<HizbQuarterSummary>>> getHizbQuarterList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<HizbQuarterSummary>>(<HizbQuarterSummary>[]);
+
+  @override
+  Future<Result<AyahEntry>> getAyahLocation({
+    required int surahId,
+    required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Err<AyahEntry>(StorageFailure(message: 'آية غير متاحة.'));
 
   @override
   Future<Result<List<QuranSearchHit>>> searchAyahs(
@@ -493,7 +506,7 @@ void main() {
       for (final cat in ToolCategory.values) {
         expect(ToolsCatalog.byCategory(cat), isNotEmpty);
       }
-      expect(AppConstants.appVersion, '3.2.0');
+      expect(AppConstants.appVersion, '3.3.0');
     });
   });
 

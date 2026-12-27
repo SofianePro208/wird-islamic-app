@@ -13,6 +13,35 @@ enum AudioRepeatMode {
   final String labelAr;
 }
 
+/// Hybrid ayah audio playback tier reported in reciter pickers and player UI.
+enum AyahPlaybackTier {
+  verseByVerse('آية بآية'),
+  ayatTiming('توقيت دقيق'),
+  fullSurah('تلاوة بالسورة كاملة');
+
+  const AyahPlaybackTier(this.labelAr);
+  final String labelAr;
+}
+
+/// Repetition count for single-ayah and ayah-range memorization loops.
+enum AyahRepeatCount {
+  once(1, '1×'),
+  three(3, '3×'),
+  five(5, '5×'),
+  infinite(0, '∞');
+
+  const AyahRepeatCount(this.count, this.labelAr);
+  final int count;
+  final String labelAr;
+
+  AyahRepeatCount get next => switch (this) {
+    AyahRepeatCount.once => AyahRepeatCount.three,
+    AyahRepeatCount.three => AyahRepeatCount.five,
+    AyahRepeatCount.five => AyahRepeatCount.infinite,
+    AyahRepeatCount.infinite => AyahRepeatCount.once,
+  };
+}
+
 /// Vocal delivery style for Quranic recitation editions.
 enum RecitationStyle {
   murattal('مرتل'),
@@ -317,6 +346,8 @@ final class QuranReciter {
     this.style = RecitationStyle.murattal,
     this.countryAr = '',
     this.ayahServerBaseUrl,
+    this.ayatTimingReadId,
+    this.usesWarshAyahNumbering = false,
     this.portraitUrl,
     this.availableSurahIds,
   });
@@ -331,6 +362,14 @@ final class QuranReciter {
   final String countryAr;
   final String surahServerBaseUrl;
   final String? ayahServerBaseUrl;
+
+  /// Verified MP3Quran Ayat Timing v3 `read` ID for exact ms seeking inside
+  /// full-surah MP3 files when verse-by-verse files aren't preferred.
+  final int? ayatTimingReadId;
+
+  /// True when EveryAyah folder uses native Warsh ayah counts (e.g. `285` for
+  /// Al-Baqarah) rather than Hafs (`286`).
+  final bool usesWarshAyahNumbering;
   final String? portraitUrl;
 
   /// When `null`, all 114 surahs are verified available on [surahServerBaseUrl].
@@ -346,6 +385,18 @@ final class QuranReciter {
       rewayaId ?? (riwayah == AudioRiwayahPreference.warsh ? 2 : 1);
 
   bool get supportsAyahByAyah => ayahServerBaseUrl != null;
+
+  bool get supportsAyatTiming => ayatTimingReadId != null;
+
+  AyahPlaybackTier get ayahPlaybackTier {
+    if (supportsAyahByAyah) {
+      return AyahPlaybackTier.verseByVerse;
+    }
+    if (supportsAyatTiming) {
+      return AyahPlaybackTier.ayatTiming;
+    }
+    return AyahPlaybackTier.fullSurah;
+  }
 
   bool get hasFullMushaf =>
       availableSurahIds == null || availableSurahIds!.length >= 114;
@@ -392,6 +443,8 @@ final class QuranReciter {
       countryAr: (json['c'] as String?)?.trim() ?? '',
       surahServerBaseUrl: server.endsWith('/') ? server : '$server/',
       ayahServerBaseUrl: (json['ay'] as String?)?.trim(),
+      ayatTimingReadId: (json['tr'] as num?)?.toInt(),
+      usesWarshAyahNumbering: (json['awn'] as num?)?.toInt() == 1,
       portraitUrl: (json['p'] as String?)?.trim(),
       availableSurahIds: surahIds,
     );
@@ -415,6 +468,12 @@ final class QuranReciter {
     }
     if (ayahServerBaseUrl != null && ayahServerBaseUrl!.isNotEmpty) {
       map['ay'] = ayahServerBaseUrl!;
+    }
+    if (ayatTimingReadId != null) {
+      map['tr'] = ayatTimingReadId!;
+    }
+    if (usesWarshAyahNumbering) {
+      map['awn'] = 1;
     }
     if (!hasFullMushaf) {
       map['sl'] = orderedSurahIds;
@@ -457,15 +516,31 @@ final class QuranReciter {
     return '$surahServerBaseUrl$code.mp3';
   }
 
-  /// Builds the verified EveryAyah URL (`001001.mp3..114006.mp3`) for Hafs reciters.
+  /// Builds the verified EveryAyah URL (`001001.mp3..114006.mp3`).
   String? ayahUrl(int surahId, int ayahNumber) {
     final base = ayahServerBaseUrl;
     if (base == null) {
       return null;
     }
-    final sCode = surahId.toString().padLeft(3, '0');
-    final aCode = ayahNumber.toString().padLeft(3, '0');
+    final sCode = surahId.clamp(1, 114).toString().padLeft(3, '0');
+    final aCode = ayahNumber.clamp(1, 286).toString().padLeft(3, '0');
     return '$base$sCode$aCode.mp3';
+  }
+
+  /// Maps a displayed ayah number safely when mixing Warsh text with a
+  /// Hafs-numbered EveryAyah CDN folder (or vice versa) to prevent 404/mismatch.
+  int resolveAudioAyahNumber(
+    int displayAyahNumber, {
+    bool isWarshText = false,
+    List<int>? hafsRefAyahs,
+  }) {
+    if (isWarshText &&
+        !usesWarshAyahNumbering &&
+        hafsRefAyahs != null &&
+        hafsRefAyahs.isNotEmpty) {
+      return hafsRefAyahs.first.clamp(1, 286);
+    }
+    return displayAyahNumber.clamp(1, 286);
   }
 
   /// 34 live HTTP-200 verified MP3Quran.net v3 reciters (22 Hafs + 12 Warsh).
@@ -797,8 +872,8 @@ final class QuranReciter {
     }
     _extendedCatalog = List<QuranReciter>.unmodifiable(items);
     _extendedById = <String, QuranReciter>{
-      for (final r in items) r.id: r,
       for (final r in catalog) r.id: r,
+      for (final r in items) r.id: r,
     };
   }
 
@@ -859,6 +934,10 @@ final class QuranAudioSnapshot {
     this.isPlaying = false,
     this.isBuffering = false,
     this.isAyahByAyah = false,
+    this.playbackTier = AyahPlaybackTier.fullSurah,
+    this.repeatCount = AyahRepeatCount.once,
+    this.currentRepeatIteration = 1,
+    this.timingFallbackNotice,
     this.isPlayingOffline = false,
     this.shuffleEnabled = false,
     this.isLiveStream = false,
@@ -895,6 +974,10 @@ final class QuranAudioSnapshot {
   final bool isPlaying;
   final bool isBuffering;
   final bool isAyahByAyah;
+  final AyahPlaybackTier playbackTier;
+  final AyahRepeatCount repeatCount;
+  final int currentRepeatIteration;
+  final String? timingFallbackNotice;
   final bool isPlayingOffline;
   final bool shuffleEnabled;
   final bool isLiveStream;
@@ -922,6 +1005,8 @@ final class QuranAudioSnapshot {
 
   bool get isDirectAudio => customTitleAr != null && !isLiveStream;
 
+  bool get isPlayingQuranAudio => isActive && !isLiveStream && !isDirectAudio;
+
   String get displayTitleAr => customTitleAr ?? 'سورة $surahNameAr';
 
   QuranAudioSnapshot copyWith({
@@ -929,6 +1014,11 @@ final class QuranAudioSnapshot {
     bool? isPlaying,
     bool? isBuffering,
     bool? isAyahByAyah,
+    AyahPlaybackTier? playbackTier,
+    AyahRepeatCount? repeatCount,
+    int? currentRepeatIteration,
+    String? timingFallbackNotice,
+    bool clearTimingFallbackNotice = false,
     bool? isPlayingOffline,
     bool? shuffleEnabled,
     bool? isLiveStream,
@@ -960,6 +1050,13 @@ final class QuranAudioSnapshot {
       isPlaying: isPlaying ?? this.isPlaying,
       isBuffering: isBuffering ?? this.isBuffering,
       isAyahByAyah: isAyahByAyah ?? this.isAyahByAyah,
+      playbackTier: playbackTier ?? this.playbackTier,
+      repeatCount: repeatCount ?? this.repeatCount,
+      currentRepeatIteration:
+          currentRepeatIteration ?? this.currentRepeatIteration,
+      timingFallbackNotice: clearTimingFallbackNotice
+          ? null
+          : (timingFallbackNotice ?? this.timingFallbackNotice),
       isPlayingOffline: isPlayingOffline ?? this.isPlayingOffline,
       shuffleEnabled: shuffleEnabled ?? this.shuffleEnabled,
       isLiveStream: isLiveStream ?? this.isLiveStream,

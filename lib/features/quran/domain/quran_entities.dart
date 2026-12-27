@@ -27,6 +27,43 @@ abstract final class QuranConstants {
   static const int totalHizbQuarters = 240;
   static const int totalSajdahs = 15;
 
+  /// Traditional opening names of the 30 Ajza' of the Quran.
+  static const List<String> juzNamesAr = <String>[
+    'الم',
+    'سيقول',
+    'تلك الرسل',
+    'لن تنالوا',
+    'والمحصنات',
+    'لا يحب الله',
+    'وإذا سمعوا',
+    'ولو أننا',
+    'قال الملأ',
+    'واعلموا',
+    'يعتذرون',
+    'وما من دابة',
+    'وما أبرئ',
+    'ربما',
+    'سبحان الذي',
+    'قال ألم',
+    'اقترب',
+    'قد أفلح',
+    'وقال الذين',
+    'أمّن خلق',
+    'اتلُ ما أوحي',
+    'ومن يقنت',
+    'وما لي',
+    'فمن أظلم',
+    'إليه يرد',
+    'حم',
+    'قال فما خطبكم',
+    'قد سمع الله',
+    'تبارك الذي',
+    'عمّ يتساءلون',
+  ];
+
+  static String juzName(int juzNumber) =>
+      juzNamesAr[(juzNumber - 1).clamp(0, juzNamesAr.length - 1)];
+
   /// Verbatim Tanzil Uthmani v1.1 Basmalah displayed as an independent header
   /// before Ayah 1 for Hafs except Al-Fatihah (1) and At-Tawbah (9).
   static const String basmalahUthmani =
@@ -187,6 +224,8 @@ final class JuzSummary {
   final int startSurahId;
   final String startSurahNameAr;
   final int startAyahNumber;
+
+  String get nameAr => QuranConstants.juzName(juzNumber);
 }
 
 /// Summary row for Hizb index (1..60).
@@ -207,6 +246,38 @@ final class HizbSummary {
   final int startSurahId;
   final String startSurahNameAr;
   final int startAyahNumber;
+}
+
+/// Summary row for one of the 240 Hizb quarters (4 per Hizb).
+@immutable
+final class HizbQuarterSummary {
+  const HizbQuarterSummary({
+    required this.quarterNumber,
+    required this.hizbNumber,
+    required this.juzNumber,
+    required this.startPage,
+    required this.startSurahId,
+    required this.startSurahNameAr,
+    required this.startAyahNumber,
+  });
+
+  final int quarterNumber;
+  final int hizbNumber;
+  final int juzNumber;
+  final int startPage;
+  final int startSurahId;
+  final String startSurahNameAr;
+  final int startAyahNumber;
+
+  /// Position inside the Hizb (`0` = start, `1` = quarter, `2` = half, `3` = three quarters).
+  int get quarterIndexInHizb => (quarterNumber - 1) % 4;
+
+  String get quarterLabelAr => switch (quarterIndexInHizb) {
+    0 => 'بداية الحزب',
+    1 => 'ربع الحزب',
+    2 => 'نصف الحزب',
+    _ => 'ثلاثة أرباع الحزب',
+  };
 }
 
 /// Persisted color-coded ayah bookmark with optional personal note.

@@ -596,6 +596,109 @@ final class DriftQuranRepository implements QuranRepository {
     }
   }
 
+  @override
+  Future<Result<List<HizbQuarterSummary>>> getHizbQuarterList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
+    try {
+      final table = _ayahTableFor(riwayah);
+      final rows = await _db.customSelect('''
+        SELECT
+          a.hizb_quarter,
+          ((a.hizb_quarter - 1) / 4) + 1 AS hizb_number,
+          a.juz_number,
+          a.page_number,
+          a.surah_id,
+          s.name_ar,
+          a.ayah_number
+        FROM $table a
+        JOIN surahs s ON s.id = a.surah_id
+        INNER JOIN (
+          SELECT hizb_quarter, MIN(id) AS first_id
+          FROM $table
+          GROUP BY hizb_quarter
+        ) g ON a.id = g.first_id
+        ORDER BY a.hizb_quarter ASC;
+      ''').get();
+
+      return Success<List<HizbQuarterSummary>>(
+        rows
+            .map(
+              (r) => HizbQuarterSummary(
+                quarterNumber: r.read<int>('hizb_quarter'),
+                hizbNumber: r.read<int>('hizb_number'),
+                juzNumber: r.read<int>('juz_number'),
+                startPage: r.read<int>('page_number'),
+                startSurahId: r.read<int>('surah_id'),
+                startSurahNameAr: r.read<String>('name_ar'),
+                startAyahNumber: r.read<int>('ayah_number'),
+              ),
+            )
+            .toList(growable: false),
+      );
+    } on Object catch (error) {
+      return Err<List<HizbQuarterSummary>>(StorageFailure(cause: error));
+    }
+  }
+
+  @override
+  Future<Result<AyahEntry>> getAyahLocation({
+    required int surahId,
+    required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async {
+    try {
+      final isWarsh = riwayah == QuranRiwayah.warsh;
+      final table = _ayahTableFor(riwayah);
+      final extraCol = isWarsh ? ', a.hafs_ref_json' : '';
+      final rows = await _db
+          .customSelect(
+            '''
+        SELECT
+          a.id, a.surah_id, a.ayah_number, a.page_number, a.juz_number,
+          a.hizb_quarter, a.is_sajdah, a.text_uthmani, a.text_simple_clean$extraCol,
+          s.name_ar
+        FROM $table a
+        JOIN surahs s ON s.id = a.surah_id
+        WHERE a.surah_id = ? AND a.ayah_number = ?
+        LIMIT 1;
+        ''',
+            variables: [Variable<int>(surahId), Variable<int>(ayahNumber)],
+          )
+          .get();
+
+      if (rows.isEmpty) {
+        return const Err<AyahEntry>(
+          StorageFailure(
+            code: 'quran_ayah_missing',
+            message: 'رقم الآية غير موجود في هذه السورة.',
+          ),
+        );
+      }
+      final row = rows.first;
+      return Success<AyahEntry>(
+        AyahEntry(
+          id: row.read<int>('id'),
+          surahId: row.read<int>('surah_id'),
+          surahNameAr: row.read<String>('name_ar'),
+          ayahNumber: row.read<int>('ayah_number'),
+          pageNumber: row.read<int>('page_number'),
+          juzNumber: row.read<int>('juz_number'),
+          hizbQuarter: row.read<int>('hizb_quarter'),
+          isSajdah: row.read<int>('is_sajdah') == 1,
+          textUthmani: row.read<String>('text_uthmani'),
+          textSimpleClean: row.read<String>('text_simple_clean'),
+          riwayah: riwayah,
+          hafsRefAyahs: isWarsh
+              ? _decodeHafsRef(row.readNullable<String>('hafs_ref_json'))
+              : null,
+        ),
+      );
+    } on Object catch (error) {
+      return Err<AyahEntry>(StorageFailure(cause: error));
+    }
+  }
+
   /// Normalizes and extracts safe Arabic/numeric search tokens shared across
   /// FTS5, FTS4, and indexed `LIKE` fallback search modes.
   static List<String> extractNormalizedTokens(String rawInput) {

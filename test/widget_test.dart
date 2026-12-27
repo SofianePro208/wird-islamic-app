@@ -167,6 +167,42 @@ class _FakeQuranRepository implements QuranRepository {
   }) async => const Success<List<SurahInfo>>([_fatiha, _tawbah]);
 
   @override
+  Future<Result<List<HizbQuarterSummary>>> getHizbQuarterList({
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => const Success<List<HizbQuarterSummary>>(<HizbQuarterSummary>[
+    HizbQuarterSummary(
+      quarterNumber: 1,
+      hizbNumber: 1,
+      juzNumber: 1,
+      startPage: 1,
+      startSurahId: 1,
+      startSurahNameAr: 'الفاتحة',
+      startAyahNumber: 1,
+    ),
+  ]);
+
+  @override
+  Future<Result<AyahEntry>> getAyahLocation({
+    required int surahId,
+    required int ayahNumber,
+    QuranRiwayah riwayah = QuranRiwayah.hafs,
+  }) async => Success<AyahEntry>(
+    AyahEntry(
+      id: 1,
+      surahId: surahId,
+      surahNameAr: surahId == 9 ? 'التوبة' : 'الفاتحة',
+      ayahNumber: ayahNumber,
+      pageNumber: surahId == 9 ? 187 : 1,
+      juzNumber: surahId == 9 ? 10 : 1,
+      hizbQuarter: 1,
+      isSajdah: false,
+      textUthmani: 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+      textSimpleClean: 'بسم الله الرحمن الرحيم',
+      riwayah: riwayah,
+    ),
+  );
+
+  @override
   Future<Result<MushafPageData>> getPage(
     int pageNumber, {
     QuranRiwayah riwayah = QuranRiwayah.hafs,
@@ -571,7 +607,9 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('التفاسير والتنزيلات'));
+      final downloadsChip = find.text('التفاسير والتنزيلات');
+      await tester.ensureVisible(downloadsChip);
+      await tester.tap(downloadsChip);
       await tester.pumpAndSettle();
       expect(find.text('التفسير الميسّر'), findsOneWidget);
       expect(find.text('مدمج دون إنترنت'), findsOneWidget);
