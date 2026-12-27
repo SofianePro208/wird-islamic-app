@@ -52,6 +52,12 @@ abstract interface class AdhanNotificationService {
     required int minute,
     required DateTime now,
   }) async {}
+  Future<void> syncQadaReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {}
   void setNotificationTapHandler(void Function(String route) onRoute) {}
   Future<String?> takeLaunchRoute() async => null;
 }

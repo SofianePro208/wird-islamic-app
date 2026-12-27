@@ -22,6 +22,8 @@ import '../../features/mushaf_scanned/presentation/scanned_mushaf_reader_screen.
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
+import '../../features/privacy_lock/presentation/privacy_lock_settings_screen.dart';
+import '../../features/qada/presentation/qada_screen.dart';
 import '../../features/qibla/presentation/qibla_screen.dart';
 import '../../features/quran/presentation/ayah_share_card_screen.dart';
 import '../../features/quran/presentation/khatmah_screen.dart';
@@ -30,6 +32,7 @@ import '../../features/quran/presentation/quran_downloads_screen.dart';
 import '../../features/quran/presentation/quran_hub_screen.dart';
 import '../../features/quran/presentation/quran_player_screen.dart';
 import '../../features/quran/presentation/quran_search_screen.dart';
+import '../../features/ramadan/presentation/ramadan_screen.dart';
 import '../../features/ruqyah/presentation/ruqyah_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -54,6 +57,8 @@ abstract final class AppRoutes {
   static const String quranMemorization = '/quran/memorization';
   static const String quranTadabbur = '/quran/tadabbur';
   static const String quranShareCard = '/quran/share-card';
+  static const String ramadan = '/ramadan';
+  static const String qada = '/qada';
   static const String audioLibrary = '/audio-library';
   static const String liveRadio = '/live-radio';
   static const String ruqyah = '/ruqyah';
@@ -78,6 +83,7 @@ abstract final class AppRoutes {
   static const String backup = '/settings/backup';
   static const String floatingAdhkar = '/settings/floating-adhkar';
   static const String widgetStudio = '/settings/widgets';
+  static const String privacyLock = '/settings/privacy-lock';
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -304,11 +310,33 @@ GoRouter createAppRouter() {
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const WidgetStudioScreen(),
                   ),
+                  GoRoute(
+                    path: 'privacy-lock',
+                    name: 'privacyLock',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) =>
+                        const PrivacyLockSettingsScreen(),
+                  ),
                 ],
               ),
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.ramadan,
+        name: 'ramadan',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return RamadanScreen(initialTab: tab);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.qada,
+        name: 'qada',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const QadaScreen(),
       ),
       GoRoute(
         path: AppRoutes.worshipTracker,

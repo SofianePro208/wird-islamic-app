@@ -8,6 +8,8 @@ import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../privacy_lock/domain/privacy_lock_entities.dart';
+import '../../privacy_lock/presentation/privacy_gate.dart';
 import '../domain/worship_entities.dart';
 import 'worship_providers.dart';
 
@@ -76,227 +78,233 @@ class _WorshipTrackerScreenState extends ConsumerState<WorshipTrackerScreen> {
       growable: false,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('متتبع العبادات اليومي'),
-        actions: [
-          IconButton(
-            tooltip: 'اختيار يوم من التقويم',
-            onPressed: () => unawaited(_pickDate(today)),
-            icon: const Icon(Icons.calendar_month_rounded),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-        children: [
-          _StatsBanner(stats: stats, fmtInt: fmtInt, ext: ext),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 78,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              itemCount: stripDays.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, idx) {
-                final day = stripDays[stripDays.length - 1 - idx];
-                final key = WorshipCalculator.dateKey(day);
-                final isSelected = key == selectedKey;
-                final hasAllFards = logs[key]?.allFardsOnTime ?? false;
-                final weekdayShort = DateFormat('E', 'ar').format(day);
-                return InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => setState(() => _selectedDate = day),
-                  child: Container(
-                    width: 60,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
+    return PrivacyGate(
+      section: PrivacySection.worshipTracker,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('متتبع العبادات اليومي'),
+          actions: [
+            IconButton(
+              tooltip: 'اختيار يوم من التقويم',
+              onPressed: () => unawaited(_pickDate(today)),
+              icon: const Icon(Icons.calendar_month_rounded),
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+          children: [
+            _StatsBanner(stats: stats, fmtInt: fmtInt, ext: ext),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 78,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                itemCount: stripDays.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final day = stripDays[stripDays.length - 1 - idx];
+                  final key = WorshipCalculator.dateKey(day);
+                  final isSelected = key == selectedKey;
+                  final hasAllFards = logs[key]?.allFardsOnTime ?? false;
+                  final weekdayShort = DateFormat('E', 'ar').format(day);
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() => _selectedDate = day),
+                    child: Container(
+                      width: 60,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
                         color: isSelected
                             ? theme.colorScheme.primary
-                            : hasAllFards
-                            ? ext.goldAccent
-                            : theme.colorScheme.outlineVariant,
+                            : theme.colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : hasAllFards
+                              ? ext.goldAccent
+                              : theme.colorScheme.outlineVariant,
+                        ),
                       ),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            weekdayShort,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: isSelected
-                                  ? Colors.white.withValues(alpha: 0.9)
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            fmtInt(day.day),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: isSelected
-                                  ? Colors.white
-                                  : theme.colorScheme.onSurface,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (hasAllFards)
-                            Container(
-                              margin: const EdgeInsets.only(top: 2),
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              weekdayShort,
+                              style: theme.textTheme.labelSmall?.copyWith(
                                 color: isSelected
-                                    ? ext.goldAccent
-                                    : theme.colorScheme.primary,
-                                shape: BoxShape.circle,
+                                    ? Colors.white.withValues(alpha: 0.9)
+                                    : theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                        ],
+                            const SizedBox(height: 2),
+                            Text(
+                              fmtInt(day.day),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: isSelected
+                                    ? Colors.white
+                                    : theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (hasAllFards)
+                              Container(
+                                margin: const EdgeInsets.only(top: 2),
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? ext.goldAccent
+                                      : theme.colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isToday ? 'اليوم • $dayLabel' : dayLabel,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
+                  );
+                },
               ),
-              Text(
-                '${fmtInt(currentLog.completedCoreCount)}/${fmtInt(DailyWorshipLog.totalCoreItems)}',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: ext.goldAccent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: currentLog.completionRatio,
-              minHeight: 8,
             ),
-          ),
-          const SizedBox(height: 20),
-          const WirdSectionHeader(title: 'الصلوات الخمس المفروضة'),
-          Card(
-            child: Column(
+            const SizedBox(height: 12),
+            Row(
               children: [
-                for (var i = 0; i < TrackedFardPrayer.values.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  _FardPrayerRow(
-                    prayer: TrackedFardPrayer.values[i],
-                    status: currentLog.statusFor(TrackedFardPrayer.values[i]),
-                    onChanged: (status) => unawaited(
-                      notifier.setFardStatus(
-                        date: _selectedDate,
-                        prayer: TrackedFardPrayer.values[i],
-                        status: status,
+                Expanded(
+                  child: Text(
+                    isToday ? 'اليوم • $dayLabel' : dayLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${fmtInt(currentLog.completedCoreCount)}/${fmtInt(DailyWorshipLog.totalCoreItems)}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: ext.goldAccent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: currentLog.completionRatio,
+                minHeight: 8,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const WirdSectionHeader(title: 'الصلوات الخمس المفروضة'),
+            Card(
+              child: Column(
+                children: [
+                  for (var i = 0; i < TrackedFardPrayer.values.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _FardPrayerRow(
+                      prayer: TrackedFardPrayer.values[i],
+                      status: currentLog.statusFor(TrackedFardPrayer.values[i]),
+                      onChanged: (status) => unawaited(
+                        notifier.setFardStatus(
+                          date: _selectedDate,
+                          prayer: TrackedFardPrayer.values[i],
+                          status: status,
+                        ),
                       ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const WirdSectionHeader(title: 'السنن والنوافل'),
+            Card(
+              child: Column(
+                children: [
+                  CheckboxListTile(
+                    value: currentLog.sunnahRawatib,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleSunnahRawatib(_selectedDate)),
+                    title: const Text('السنن الرواتب'),
+                    subtitle: const Text('الركعات المؤكدة قبل الصلوات وبعدها'),
+                  ),
+                  const Divider(),
+                  CheckboxListTile(
+                    value: currentLog.duhaPrayer,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleDuha(_selectedDate)),
+                    title: const Text('صلاة الضحى'),
+                    subtitle: const Text('ركعتان فأكثر بعد الشروق'),
+                  ),
+                  const Divider(),
+                  CheckboxListTile(
+                    value: currentLog.witrPrayer,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleWitr(_selectedDate)),
+                    title: const Text('صلاة الوتر'),
+                    subtitle: const Text('ختام صلاة الليل'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            const WirdSectionHeader(title: 'الأوراد اليومية والصيام'),
+            Card(
+              child: Column(
+                children: [
+                  CheckboxListTile(
+                    value: currentLog.quranWird,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleQuranWird(_selectedDate)),
+                    title: const Text('ورد القرآن اليومي'),
+                    subtitle: const Text(
+                      'يتعلّم تلقائياً عند إتمام ورد الختمة',
+                    ),
+                  ),
+                  const Divider(),
+                  CheckboxListTile(
+                    value: currentLog.morningAdhkar,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleMorningAdhkar(_selectedDate)),
+                    title: const Text('أذكار الصباح'),
+                  ),
+                  const Divider(),
+                  CheckboxListTile(
+                    value: currentLog.eveningAdhkar,
+                    onChanged: (_) =>
+                        unawaited(notifier.toggleEveningAdhkar(_selectedDate)),
+                    title: const Text('أذكار المساء'),
+                  ),
+                  const Divider(),
+                  CheckboxListTile(
+                    value: currentLog.voluntaryFasting,
+                    onChanged: (_) => unawaited(
+                      notifier.toggleVoluntaryFasting(_selectedDate),
+                    ),
+                    title: const Text('صيام التطوع'),
+                    subtitle: const Text(
+                      'الاثنين والخميس أو الأيام البيض (إضافي)',
                     ),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          const WirdSectionHeader(title: 'السنن والنوافل'),
-          Card(
-            child: Column(
-              children: [
-                CheckboxListTile(
-                  value: currentLog.sunnahRawatib,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleSunnahRawatib(_selectedDate)),
-                  title: const Text('السنن الرواتب'),
-                  subtitle: const Text('الركعات المؤكدة قبل الصلوات وبعدها'),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: currentLog.duhaPrayer,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleDuha(_selectedDate)),
-                  title: const Text('صلاة الضحى'),
-                  subtitle: const Text('ركعتان فأكثر بعد الشروق'),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: currentLog.witrPrayer,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleWitr(_selectedDate)),
-                  title: const Text('صلاة الوتر'),
-                  subtitle: const Text('ختام صلاة الليل'),
-                ),
-              ],
+            const SizedBox(height: 12),
+            Text(
+              'جميع بيانات المتابعة خاصة ومحفوظة محلياً على جهازك فقط.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
             ),
-          ),
-          const SizedBox(height: 20),
-          const WirdSectionHeader(title: 'الأوراد اليومية والصيام'),
-          Card(
-            child: Column(
-              children: [
-                CheckboxListTile(
-                  value: currentLog.quranWird,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleQuranWird(_selectedDate)),
-                  title: const Text('ورد القرآن اليومي'),
-                  subtitle: const Text('يتعلّم تلقائياً عند إتمام ورد الختمة'),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: currentLog.morningAdhkar,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleMorningAdhkar(_selectedDate)),
-                  title: const Text('أذكار الصباح'),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: currentLog.eveningAdhkar,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleEveningAdhkar(_selectedDate)),
-                  title: const Text('أذكار المساء'),
-                ),
-                const Divider(),
-                CheckboxListTile(
-                  value: currentLog.voluntaryFasting,
-                  onChanged: (_) =>
-                      unawaited(notifier.toggleVoluntaryFasting(_selectedDate)),
-                  title: const Text('صيام التطوع'),
-                  subtitle: const Text(
-                    'الاثنين والخميس أو الأيام البيض (إضافي)',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'جميع بيانات المتابعة خاصة ومحفوظة محلياً على جهازك فقط.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants/app_constants.dart';
 import '../core/providers/core_providers.dart';
 import '../features/prayer_times/presentation/prayer_providers.dart';
+import '../features/privacy_lock/presentation/privacy_lock_providers.dart';
 import '../features/widgets_studio/presentation/widget_studio_providers.dart';
 import 'router/app_router.dart';
 import 'theme/wird_theme.dart';
@@ -21,12 +22,13 @@ class WirdApp extends ConsumerStatefulWidget {
   ConsumerState<WirdApp> createState() => _WirdAppState();
 }
 
-class _WirdAppState extends ConsumerState<WirdApp> {
+class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
   late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _router = createAppRouter();
     final bridge = ref.read(wirdPlatformBridgeProvider);
     final notifications = ref.read(adhanNotificationServiceProvider);
@@ -39,6 +41,18 @@ class _WirdAppState extends ConsumerState<WirdApp> {
         unawaited(syncExtraWidgetsFromWidgetRef(ref));
       }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final now = DateTime.now();
+    final lockNotifier = ref.read(privacyLockProvider.notifier);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      lockNotifier.markBackgrounded(now);
+    } else if (state == AppLifecycleState.resumed) {
+      lockNotifier.handleResumed(now);
+    }
   }
 
   Future<void> _consumeInitialRoute() async {

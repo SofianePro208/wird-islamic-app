@@ -15,6 +15,8 @@ import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
+import '../../ramadan/domain/ramadan_entities.dart';
+import '../../ramadan/presentation/ramadan_providers.dart';
 import '../domain/quick_wird_helper.dart';
 
 /// Home dashboard displaying the Wird brand hero banner, active offline
@@ -51,6 +53,15 @@ class HomeScreen extends ConsumerWidget {
       useArabicDigits: prefs.useArabicDigits,
     );
     final dailyHadith = ref.watch(dailyHadithProvider);
+    final isRamadanActive = ref.watch(isRamadanActiveProvider);
+    final ramadanPrefs = ref.watch(ramadanProvider.select((s) => s.prefs));
+    final ramadanCountdown = isRamadanActive
+        ? ImsakiyahCalculator.countdown(
+            schedule: prayerState.schedule,
+            now: now,
+            imsakOffsetMinutes: ramadanPrefs.imsakOffsetMinutes,
+          )
+        : null;
 
     return Scaffold(
       body: SafeArea(
@@ -63,6 +74,51 @@ class HomeScreen extends ConsumerWidget {
               hijriLabel: hijriLabel,
               ext: ext,
             ),
+            if (ramadanCountdown != null) ...[
+              const SizedBox(height: 14),
+              Card(
+                color: ext.goldContainer,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => context.push(AppRoutes.ramadan),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Icon(Icons.nights_stay_rounded, color: ext.goldAccent),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'وضع رمضان مفعّل • ${ramadanCountdown.labelAr}',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              Text(
+                                'اضغط لفتح الإمساكية وخطط الختم والمتابعة',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          PrayerCalculator.formatCountdown(
+                            ramadanCountdown.remaining,
+                            useArabicDigits: prefs.useArabicDigits,
+                          ),
+                          textDirection: TextDirection.ltr,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             Card(
               clipBehavior: Clip.antiAlias,
@@ -195,6 +251,24 @@ class HomeScreen extends ConsumerWidget {
               badgeLabel: 'محلي',
               isReady: true,
               onTap: () => context.push(AppRoutes.worshipTracker),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.nights_stay_outlined,
+              title: 'وضع رمضان والإمساكية',
+              subtitle: 'عداد الإفطار/الإمساك، إمساكية الشهر Offline، تصدير PDF/صورة، وخطط الختم',
+              badgeLabel: 'موسمي',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.ramadan),
+            ),
+            const SizedBox(height: 10),
+            _ModuleLinkCard(
+              icon: Icons.event_repeat_outlined,
+              title: 'متتبع القضاء (الصيام والصلوات)',
+              subtitle: 'متابعة أيام الصيام والصلوات الفائتة مع السبب والسجل وحماية الخصوصية',
+              badgeLabel: 'خاص',
+              isReady: true,
+              onTap: () => context.push(AppRoutes.qada),
             ),
             const SizedBox(height: 10),
             _ModuleLinkCard(

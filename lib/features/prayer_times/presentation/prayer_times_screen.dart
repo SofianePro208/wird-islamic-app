@@ -14,6 +14,9 @@ import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
+import '../../traveler/domain/traveler_entities.dart';
+import '../../traveler/presentation/traveler_card.dart';
+import '../../traveler/presentation/traveler_providers.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import 'city_picker_sheet.dart';
@@ -120,6 +123,7 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
     final ext = context.wirdColors;
     final state = ref.watch(prayerTimesProvider);
     final prefs = ref.watch(userPreferencesProvider);
+    final travelerMode = ref.watch(travelerModeProvider);
     final now = ref.watch(clockProvider).asData?.value ?? DateTime.now();
 
     ref.listen<AsyncValue<DateTime>>(clockProvider, (previous, next) {
@@ -283,6 +287,7 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
                         nextInfo.type == PrayerType.values[i],
                     isPassed: schedule.hasPassed(PrayerType.values[i], now),
                     useArabicDigits: useArabicDigits,
+                    travelerMode: travelerMode,
                     onCycleMode: () => _cyclePrayerMode(PrayerType.values[i]),
                   ),
                   if (i < PrayerType.values.length - 1) const Divider(),
@@ -298,6 +303,18 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
                 .calculateExtraTimes(schedule),
             useArabicDigits: useArabicDigits,
             ext: ext,
+          ),
+          const SizedBox(height: 16),
+          TravelerModeCard(
+            enabled: travelerMode,
+            isLocating: state.isLocating,
+            onToggle: (enabled) => unawaited(
+              ref
+                  .read(travelerModeProvider.notifier)
+                  .setEnabled(enabled: enabled),
+            ),
+            onRefreshGpsAndQibla: _detectGps,
+            onOpenQibla: () => context.push(AppRoutes.qibla),
           ),
           const SizedBox(height: 16),
           Card(
@@ -822,6 +839,7 @@ class _PrayerTimeRow extends StatelessWidget {
     required this.isNext,
     required this.isPassed,
     required this.useArabicDigits,
+    required this.travelerMode,
     required this.onCycleMode,
   });
 
@@ -833,6 +851,7 @@ class _PrayerTimeRow extends StatelessWidget {
   final bool isNext;
   final bool isPassed;
   final bool useArabicDigits;
+  final bool travelerMode;
   final VoidCallback onCycleMode;
 
   @override
@@ -903,6 +922,24 @@ class _PrayerTimeRow extends StatelessWidget {
                         'القادمة',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: theme.colorScheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (travelerMode && TravelerModeGuide.isShortenable(prayer))
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ext.goldContainer,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        TravelerModeGuide.rakahLabelForTraveler(prayer),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: ext.goldAccent,
                           fontWeight: FontWeight.w700,
                         ),
                       ),

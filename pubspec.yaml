@@ -37,6 +37,8 @@ dependencies:
   sensors_plus: ^7.1.1
   hijri_core: ^1.1.0
   crypto: ^3.0.7
+  local_auth: ^3.0.4
+  pdf: ^3.14.0
 
 dev_dependencies:
   flutter_test:

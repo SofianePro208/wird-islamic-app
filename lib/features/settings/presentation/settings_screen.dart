@@ -548,6 +548,45 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.widgetStudio),
                 ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.nights_stay_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('وضع رمضان والإمساكية'),
+                  subtitle: const Text(
+                    'تفعيل تلقائي في رمضان أو معاينة وتصدير الإمساكية PDF/صورة',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.ramadan),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.event_repeat_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('متتبع القضاء (الصيام والصلوات)'),
+                  subtitle: const Text(
+                    'تسجيل أيام الصيام والصلوات الفائتة مع السجل والتذكير',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.qada),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.lock_outline_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('قفل الخصوصية للعبادات'),
+                  subtitle: const Text(
+                    'حماية المتتبع والقضاء ودفتر التدبر بالبصمة أو رمز PIN',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.privacyLock),
+                ),
               ],
             ),
           ),

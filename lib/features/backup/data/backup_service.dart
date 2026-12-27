@@ -101,7 +101,10 @@ final class BackupService {
         if (key == _khatmahKey ||
             key == _hadithFavKey ||
             key == _asmaFavKey ||
-            key == _worshipKey) {
+            key == _worshipKey ||
+            key == 'privacy_lock_pin_hash_v1' ||
+            key == 'privacy_lock_pin_salt_v1' ||
+            key == 'privacy_lock_config_v1') {
           continue;
         }
         final encoded = _encodePrefValue(_prefs.get(key));

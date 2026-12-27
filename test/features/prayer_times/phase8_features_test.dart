@@ -75,6 +75,14 @@ class _NoopNotificationService implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncQadaReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override

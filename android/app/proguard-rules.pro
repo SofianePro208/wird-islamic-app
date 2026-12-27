@@ -53,10 +53,12 @@
 -dontwarn org.sqlite.**
 -dontwarn net.zetetic.**
 
-# Location, compass, sensors, connectivity, and sharing plugins
+# Location, compass, sensors, connectivity, biometrics, and sharing plugins
 -keep class com.baseflow.geolocator.** { *; }
 -keep class dev.rishav.true_compass.** { *; }
 -keep class dev.fluttercommunity.plus.** { *; }
+-keep class androidx.biometric.** { *; }
+-keep class io.flutter.plugins.localauth.** { *; }
 -dontwarn com.google.android.gms.**
 -dontwarn javax.annotation.**
 -dontwarn org.checkerframework.**
