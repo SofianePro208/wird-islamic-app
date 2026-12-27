@@ -16,10 +16,57 @@ enum AudioRepeatMode {
 /// Vocal delivery style for Quranic recitation editions.
 enum RecitationStyle {
   murattal('مرتل'),
-  mujawwad('مجود');
+  mujawwad('مجود'),
+  muallim('معلم');
 
   const RecitationStyle(this.labelAr);
   final String labelAr;
+
+  static RecitationStyle fromKey(String? key) {
+    return switch (key) {
+      'mujawwad' => RecitationStyle.mujawwad,
+      'muallim' => RecitationStyle.muallim,
+      _ => RecitationStyle.murattal,
+    };
+  }
+}
+
+/// Top-level riwayah grouping across the full MP3Quran API v3 catalog.
+enum ReciterRiwayahGroup {
+  hafs('حفص'),
+  warsh('ورش'),
+  qalun('قالون'),
+  duri('الدوري'),
+  other('روايات أخرى');
+
+  const ReciterRiwayahGroup(this.labelAr);
+  final String labelAr;
+
+  static ReciterRiwayahGroup fromKey(String? key) {
+    return switch (key) {
+      'hafs' => ReciterRiwayahGroup.hafs,
+      'warsh' => ReciterRiwayahGroup.warsh,
+      'qalun' => ReciterRiwayahGroup.qalun,
+      'duri' => ReciterRiwayahGroup.duri,
+      _ => ReciterRiwayahGroup.other,
+    };
+  }
+
+  static ReciterRiwayahGroup fromRewayaId(int rewayaId) {
+    if (rewayaId == 1) {
+      return ReciterRiwayahGroup.hafs;
+    }
+    if (rewayaId == 2 || rewayaId == 10 || rewayaId == 18) {
+      return ReciterRiwayahGroup.warsh;
+    }
+    if (rewayaId == 5 || rewayaId == 8) {
+      return ReciterRiwayahGroup.qalun;
+    }
+    if (rewayaId == 12 || rewayaId == 13) {
+      return ReciterRiwayahGroup.duri;
+    }
+    return ReciterRiwayahGroup.other;
+  }
 }
 
 /// Exact MP3Quran v3 surah lists for the 2 partial Hafs editions so the app
@@ -265,6 +312,8 @@ final class QuranReciter {
     required this.riwayah,
     required this.styleAr,
     required this.surahServerBaseUrl,
+    this.riwayahGroup,
+    this.rewayaId,
     this.style = RecitationStyle.murattal,
     this.countryAr = '',
     this.ayahServerBaseUrl,
@@ -275,6 +324,8 @@ final class QuranReciter {
   final String id;
   final String nameAr;
   final AudioRiwayahPreference riwayah;
+  final ReciterRiwayahGroup? riwayahGroup;
+  final int? rewayaId;
   final RecitationStyle style;
   final String styleAr;
   final String countryAr;
@@ -285,12 +336,91 @@ final class QuranReciter {
   /// When `null`, all 114 surahs are verified available on [surahServerBaseUrl].
   final Set<int>? availableSurahIds;
 
+  ReciterRiwayahGroup get effectiveRiwayahGroup =>
+      riwayahGroup ??
+      (riwayah == AudioRiwayahPreference.warsh
+          ? ReciterRiwayahGroup.warsh
+          : ReciterRiwayahGroup.hafs);
+
+  int get effectiveRewayaId =>
+      rewayaId ?? (riwayah == AudioRiwayahPreference.warsh ? 2 : 1);
+
   bool get supportsAyahByAyah => ayahServerBaseUrl != null;
 
   bool get hasFullMushaf =>
       availableSurahIds == null || availableSurahIds!.length >= 114;
 
   int get availableSurahCount => availableSurahIds?.length ?? 114;
+
+  String get availabilityBadgeAr =>
+      hasFullMushaf ? 'مصحف كامل (114 سورة)' : '$availableSurahCount سورة';
+
+  static QuranReciter? fromCompactCatalogJson(Map<String, dynamic> json) {
+    final id = (json['id'] as String?)?.trim() ?? '';
+    final nameAr = (json['n'] as String?)?.trim() ?? '';
+    final server = (json['u'] as String?)?.trim() ?? '';
+    if (id.isEmpty || nameAr.isEmpty || !server.startsWith('http')) {
+      return null;
+    }
+    final rw = (json['rw'] as num?)?.toInt() ?? 1;
+    final group = json['rg'] is String
+        ? ReciterRiwayahGroup.fromKey(json['rg'] as String)
+        : ReciterRiwayahGroup.fromRewayaId(rw);
+    final style = RecitationStyle.fromKey(json['st'] as String?);
+    final styleAr = (json['sa'] as String?)?.trim() ?? group.labelAr;
+    final rawSurahs = json['sl'];
+    Set<int>? surahIds;
+    if (rawSurahs is List<dynamic> && rawSurahs.isNotEmpty) {
+      final parsed = <int>{
+        for (final v in rawSurahs)
+          if (v is num && v.toInt() >= 1 && v.toInt() <= 114) v.toInt(),
+      };
+      if (parsed.isNotEmpty && parsed.length < 114) {
+        surahIds = Set<int>.unmodifiable(parsed);
+      }
+    }
+    return QuranReciter(
+      id: id,
+      nameAr: nameAr,
+      riwayah: group == ReciterRiwayahGroup.warsh
+          ? AudioRiwayahPreference.warsh
+          : AudioRiwayahPreference.hafs,
+      riwayahGroup: group,
+      rewayaId: rw,
+      style: style,
+      styleAr: styleAr,
+      countryAr: (json['c'] as String?)?.trim() ?? '',
+      surahServerBaseUrl: server.endsWith('/') ? server : '$server/',
+      ayahServerBaseUrl: (json['ay'] as String?)?.trim(),
+      portraitUrl: (json['p'] as String?)?.trim(),
+      availableSurahIds: surahIds,
+    );
+  }
+
+  Map<String, Object> toCompactCatalogJson() {
+    final map = <String, Object>{
+      'id': id,
+      'n': nameAr,
+      'rw': effectiveRewayaId,
+      'rg': effectiveRiwayahGroup.name,
+      'st': style.name,
+      'sa': styleAr,
+      'u': surahServerBaseUrl,
+    };
+    if (countryAr.isNotEmpty) {
+      map['c'] = countryAr;
+    }
+    if (portraitUrl != null && portraitUrl!.isNotEmpty) {
+      map['p'] = portraitUrl!;
+    }
+    if (ayahServerBaseUrl != null && ayahServerBaseUrl!.isNotEmpty) {
+      map['ay'] = ayahServerBaseUrl!;
+    }
+    if (!hasFullMushaf) {
+      map['sl'] = orderedSurahIds;
+    }
+    return map;
+  }
 
   bool hasSurah(int surahId) {
     if (surahId < 1 || surahId > 114) {
@@ -655,10 +785,37 @@ final class QuranReciter {
     ),
   ];
 
+  static List<QuranReciter>? _extendedCatalog;
+  static Map<String, QuranReciter>? _extendedById;
+
+  /// Registers the full offline/refreshed MP3Quran v3 catalog (303+ moshafs)
+  /// so [byId] and [activeCatalog] resolve every reciter seamlessly across
+  /// player, downloads, Android Auto, and Universal Search.
+  static void registerExtendedCatalog(List<QuranReciter> items) {
+    if (items.isEmpty) {
+      return;
+    }
+    _extendedCatalog = List<QuranReciter>.unmodifiable(items);
+    _extendedById = <String, QuranReciter>{
+      for (final r in items) r.id: r,
+      for (final r in catalog) r.id: r,
+    };
+  }
+
+  /// Active catalog (full 303+ MP3Quran catalog once loaded, curated 34 fallback before).
+  static List<QuranReciter> get activeCatalog => _extendedCatalog ?? catalog;
+
   static QuranReciter byId(String id) {
+    final ext = _extendedById;
+    if (ext != null) {
+      final hit = ext[id];
+      if (hit != null) {
+        return hit;
+      }
+    }
     return catalog.firstWhere(
       (reciter) => reciter.id == id,
-      orElse: () => catalog.first,
+      orElse: () => activeCatalog.first,
     );
   }
 

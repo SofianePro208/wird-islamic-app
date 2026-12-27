@@ -73,9 +73,20 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(failure.message)));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم ضبط الموقع على: ${city.nameAr}')),
-      );
+      final suggested = city.suggestedMethod;
+      final currentMethod = ref.read(userPreferencesProvider).calculationMethod;
+      String msg = 'تم ضبط الموقع على: ${city.nameAr}';
+      if (suggested != null && suggested != currentMethod) {
+        await ref
+            .read(userPreferencesProvider.notifier)
+            .setCalculationMethod(suggested);
+        msg =
+            'تم ضبط الموقع على: ${city.nameAr} • واقتُرِحت هيئة ${suggested.labelAr} (يمكنك تغييرها من الإعدادات)';
+      }
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 

@@ -311,6 +311,13 @@ class _LocationMethodStep extends ConsumerWidget {
                           final city = await showCityPickerSheet(context);
                           if (city != null) {
                             await prayerNotifier.selectManualCity(city);
+                            final suggested = city.suggestedMethod;
+                            if (suggested != null &&
+                                suggested != prefs.calculationMethod) {
+                              await ref
+                                  .read(userPreferencesProvider.notifier)
+                                  .setCalculationMethod(suggested);
+                            }
                           }
                         },
                         icon: const Icon(Icons.location_city_rounded),

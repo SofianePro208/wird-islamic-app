@@ -507,7 +507,9 @@ class QuranPlayerScreen extends ConsumerWidget {
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.library_music_outlined, size: 16),
-                    label: Text('القراء (${QuranReciter.catalog.length})'),
+                    label: Text(
+                      'القراء (${QuranReciter.activeCatalog.length})',
+                    ),
                     onPressed: () => context.push(AppRoutes.audioLibrary),
                   ),
                 ],

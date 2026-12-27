@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +15,10 @@ import 'package:wird/core/errors/result.dart';
 import 'package:wird/core/providers/core_providers.dart';
 import 'package:wird/features/adhkar/domain/adhkar_entities.dart';
 import 'package:wird/features/adhkar/presentation/adhkar_providers.dart';
+import 'package:wird/features/prayer_times/data/world_locations_repository.dart';
 import 'package:wird/features/prayer_times/domain/prayer_entities.dart';
 import 'package:wird/features/prayer_times/domain/prayer_repositories.dart';
+import 'package:wird/features/prayer_times/domain/world_location_entities.dart';
 import 'package:wird/features/prayer_times/presentation/prayer_providers.dart';
 import 'package:wird/features/quran/data/quran_audio_handler.dart';
 import 'package:wird/features/quran/domain/audio_entities.dart';
@@ -27,6 +31,11 @@ import 'package:wird/features/tasbih/domain/tasbih_entities.dart';
 import 'package:wird/features/tasbih/presentation/tasbih_providers.dart';
 
 class _MockQuranAudioHandler extends Mock implements QuranAudioHandler {}
+
+final List<WorldCountryEntry> _testWorldCountries =
+    WorldLocationsRepository.parseCompactJson(
+      File(WorldLocationsRepository.assetPath).readAsStringSync(),
+    );
 
 class _FakeNotificationService implements AdhanNotificationService {
   @override
@@ -360,6 +369,7 @@ Future<void> _pumpWirdApp(
         adhanNotificationServiceProvider.overrideWithValue(
           _FakeNotificationService(),
         ),
+        worldCountriesProvider.overrideWith((ref) async => _testWorldCountries),
         if (locationRepo != null)
           locationRepositoryProvider.overrideWithValue(locationRepo),
       ],

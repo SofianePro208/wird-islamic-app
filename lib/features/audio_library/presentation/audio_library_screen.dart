@@ -13,12 +13,15 @@ import '../../../core/widgets/state_views.dart';
 import '../../quran/domain/audio_entities.dart';
 import '../../quran/presentation/quran_mini_player.dart';
 import '../../quran/presentation/tafsir_audio_providers.dart';
+import '../data/reciters_catalog_repository.dart';
 import '../domain/audio_library_entities.dart';
 import 'audio_library_providers.dart';
 import 'widgets/reciter_avatar.dart';
 
-/// Comprehensive MP3 Quran Audio Library with 34 verified Hafs & Warsh reciters,
-/// instant search/filtering, custom playlists, and sequential download queue.
+/// Comprehensive MP3 Quran Audio Library powered offline-first by the full
+/// MP3Quran API v3 catalog (303+ moshafs across Hafs, Warsh, Qalun, Duri,
+/// Shu'bah, Khalaf, Susi, etc.) with live atomic refresh, instant search,
+/// custom playlists, and sequential download queue.
 class AudioLibraryScreen extends ConsumerStatefulWidget {
   const AudioLibraryScreen({super.key, this.initialTab = 0});
 
@@ -35,7 +38,9 @@ class _AudioLibraryScreenState extends ConsumerState<AudioLibraryScreen>
   String _searchQuery = '';
   ReciterRiwayahFilter _riwayahFilter = ReciterRiwayahFilter.all;
   ReciterStyleFilter _styleFilter = ReciterStyleFilter.all;
+  bool _completeOnly = false;
   bool _favoritesOnly = false;
+  bool _isRefreshing = false;
 
   @override
   void initState() {
@@ -54,15 +59,57 @@ class _AudioLibraryScreenState extends ConsumerState<AudioLibraryScreen>
     super.dispose();
   }
 
+  Future<void> _refreshReciters() async {
+    if (_isRefreshing) {
+      return;
+    }
+    setState(() => _isRefreshing = true);
+    final res = await ref
+        .read(recitersCatalogProvider.notifier)
+        .refreshFromApi();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _isRefreshing = false);
+    res.when(
+      success: (count) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تم تحديث قائمة القراء بنجاح ($count مصحفاً متاحاً دون المساس بالمفضلة أو التحميلات).',
+          ),
+        ),
+      ),
+      failure: (f) =>
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(f.message))),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final queue = ref.watch(mp3DownloadQueueProvider);
     final pendingBadge = queue.pendingCount;
+    final reciters =
+        ref.watch(recitersCatalogProvider).asData?.value ??
+        QuranReciter.activeCatalog;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('مكتبة القرآن الصوتي'),
         actions: [
+          IconButton(
+            tooltip: 'تحديث قائمة القراء',
+            onPressed: _isRefreshing
+                ? null
+                : () => unawaited(_refreshReciters()),
+            icon: _isRefreshing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
           IconButton(
             tooltip: 'مشغل التلاوة',
             onPressed: () => context.push(AppRoutes.quranPlayer),
@@ -72,7 +119,7 @@ class _AudioLibraryScreenState extends ConsumerState<AudioLibraryScreen>
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            Tab(text: 'القراء (${QuranReciter.catalog.length})'),
+            Tab(text: 'القراء (${reciters.length})'),
             const Tab(text: 'القوائم'),
             Tab(
               text: pendingBadge > 0
@@ -86,14 +133,17 @@ class _AudioLibraryScreenState extends ConsumerState<AudioLibraryScreen>
         controller: _tabController,
         children: [
           _RecitersTab(
+            reciters: reciters,
             searchController: _searchController,
             query: _searchQuery,
             riwayahFilter: _riwayahFilter,
             styleFilter: _styleFilter,
+            completeOnly: _completeOnly,
             favoritesOnly: _favoritesOnly,
             onQueryChanged: (q) => setState(() => _searchQuery = q),
             onRiwayahChanged: (f) => setState(() => _riwayahFilter = f),
             onStyleChanged: (f) => setState(() => _styleFilter = f),
+            onCompleteToggled: (v) => setState(() => _completeOnly = v),
             onFavoritesToggled: (v) => setState(() => _favoritesOnly = v),
           ),
           const _PlaylistsTab(),
@@ -106,25 +156,31 @@ class _AudioLibraryScreenState extends ConsumerState<AudioLibraryScreen>
 
 class _RecitersTab extends ConsumerWidget {
   const _RecitersTab({
+    required this.reciters,
     required this.searchController,
     required this.query,
     required this.riwayahFilter,
     required this.styleFilter,
+    required this.completeOnly,
     required this.favoritesOnly,
     required this.onQueryChanged,
     required this.onRiwayahChanged,
     required this.onStyleChanged,
+    required this.onCompleteToggled,
     required this.onFavoritesToggled,
   });
 
+  final List<QuranReciter> reciters;
   final TextEditingController searchController;
   final String query;
   final ReciterRiwayahFilter riwayahFilter;
   final ReciterStyleFilter styleFilter;
+  final bool completeOnly;
   final bool favoritesOnly;
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<ReciterRiwayahFilter> onRiwayahChanged;
   final ValueChanged<ReciterStyleFilter> onStyleChanged;
+  final ValueChanged<bool> onCompleteToggled;
   final ValueChanged<bool> onFavoritesToggled;
 
   @override
@@ -145,9 +201,10 @@ class _RecitersTab extends ConsumerWidget {
     }
 
     final filtered = filterReciters(
-      reciters: QuranReciter.catalog,
+      reciters: reciters,
       riwayahFilter: riwayahFilter,
       styleFilter: styleFilter,
+      completeOnly: completeOnly,
       favoritesOnly: favoritesOnly,
       favoriteIds: libState.favoriteReciterIds,
       query: query,
@@ -156,12 +213,14 @@ class _RecitersTab extends ConsumerWidget {
     final activeFilterCount =
         (riwayahFilter != ReciterRiwayahFilter.all ? 1 : 0) +
         (styleFilter != ReciterStyleFilter.all ? 1 : 0) +
+        (completeOnly ? 1 : 0) +
         (favoritesOnly ? 1 : 0);
     final miniPlayerPad = ref.watch(miniPlayerBottomPaddingProvider);
 
     Future<void> openFilterSheet() async {
       await showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(WirdDesignTokens.sheetRadius),
@@ -170,11 +229,12 @@ class _RecitersTab extends ConsumerWidget {
         builder: (sheetCtx) {
           var tempRiwayah = riwayahFilter;
           var tempStyle = styleFilter;
+          var tempComplete = completeOnly;
           var tempFav = favoritesOnly;
           return StatefulBuilder(
             builder: (context, setSheetState) {
               return SafeArea(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -182,22 +242,28 @@ class _RecitersTab extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            'تصفية القراء',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              'تصفية القراء',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           TextButton(
                             onPressed: () {
                               setSheetState(() {
                                 tempRiwayah = ReciterRiwayahFilter.all;
                                 tempStyle = ReciterStyleFilter.all;
+                                tempComplete = false;
                                 tempFav = false;
                               });
                               onRiwayahChanged(ReciterRiwayahFilter.all);
                               onStyleChanged(ReciterStyleFilter.all);
+                              onCompleteToggled(false);
                               onFavoritesToggled(false);
                             },
                             child: const Text('إعادة ضبط'),
@@ -243,6 +309,15 @@ class _RecitersTab extends ConsumerWidget {
                       const SizedBox(height: 8),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
+                        title: const Text('مصاحف كاملة فقط (114 سورة)'),
+                        value: tempComplete,
+                        onChanged: (v) {
+                          setSheetState(() => tempComplete = v);
+                          onCompleteToggled(v);
+                        },
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
                         title: const Text('المفضلة فقط'),
                         value: tempFav,
                         onChanged: (v) {
@@ -279,7 +354,7 @@ class _RecitersTab extends ConsumerWidget {
                   controller: searchController,
                   onChanged: onQueryChanged,
                   decoration: InputDecoration(
-                    hintText: 'ابحث باسم القارئ أو الرواية أو البلد...',
+                    hintText: 'ابحث باسم القارئ أو الرواية...',
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: query.isEmpty
                         ? null
@@ -326,6 +401,13 @@ class _RecitersTab extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
               ],
+              FilterChip(
+                visualDensity: VisualDensity.compact,
+                label: const Text('مصحف كامل'),
+                selected: completeOnly,
+                onSelected: onCompleteToggled,
+              ),
+              const SizedBox(width: 6),
               for (final s in ReciterStyleFilter.values.skip(1)) ...[
                 ChoiceChip(
                   visualDensity: VisualDensity.compact,
@@ -354,7 +436,7 @@ class _RecitersTab extends ConsumerWidget {
         const SizedBox(height: 6),
         Expanded(
           child: filtered.isEmpty
-              ? WirdEmptyView(
+              ? EmptyStateWidget(
                   icon: Icons.record_voice_over_outlined,
                   title: 'لا توجد نتائج مطابقة',
                   subtitle: favoritesOnly
@@ -376,6 +458,9 @@ class _RecitersTab extends ConsumerWidget {
                       reciter.availableSurahCount,
                       useArabicDigits: useArabicDigits,
                     );
+                    final badgeLabel = reciter.hasFullMushaf
+                        ? 'مصحف كامل ($totalText سورة)'
+                        : '$totalText سورة';
 
                     return Card(
                       child: InkWell(
@@ -423,7 +508,7 @@ class _RecitersTab extends ConsumerWidget {
                                       runSpacing: 4,
                                       children: [
                                         _TinyPill(
-                                          label: '$totalText سورة',
+                                          label: badgeLabel,
                                           color: ext.subtleBadgeSurface,
                                           textColor: theme.colorScheme.primary,
                                         ),

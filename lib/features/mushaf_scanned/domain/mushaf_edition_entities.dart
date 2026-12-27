@@ -74,10 +74,39 @@ enum MushafEditionDownloadStatus {
   final String labelAr;
 }
 
+/// Riwayah grouping for scanned Mushaf editions (extends beyond text DBs).
+enum MushafEditionRiwayahGroup {
+  hafs('حفص عن عاصم'),
+  warsh('ورش عن نافع'),
+  qalun('قالون عن نافع'),
+  duri('الدوري عن أبي عمرو'),
+  shubah('شعبة عن عاصم'),
+  susi('السوسي عن أبي عمرو');
+
+  const MushafEditionRiwayahGroup(this.labelAr);
+  final String labelAr;
+}
+
+/// Filter chips shown in [MushafEditionsScreen].
+enum MushafEditionFilter {
+  all('الكل'),
+  hafs('حفص'),
+  warsh('ورش'),
+  qalun('قالون'),
+  duri('الدوري'),
+  tajweed('التجويد'),
+  indopak('الخط الهندي'),
+  other('شعبة والسوسي');
+
+  const MushafEditionFilter(this.labelAr);
+  final String labelAr;
+}
+
 /// Metadata descriptor for one scanned Mushaf edition.
 ///
-/// Never assumes `604` pages — every edition carries its own [totalPages],
-/// URL padding/prefix/extension, and optional ayah coordinate CSV metadata.
+/// Never assumes `604` pages — every edition carries its own [totalPages]
+/// (e.g. `604` for Madani or `610` for IndoPak 15-line), URL pattern, and
+/// optional ayah coordinate CSV metadata.
 @immutable
 final class MushafEdition {
   const MushafEdition({
@@ -94,9 +123,11 @@ final class MushafEdition {
     required this.referenceWidth,
     required this.referenceHeight,
     required this.approxSizeMb,
+    this.riwayahGroup = MushafEditionRiwayahGroup.hafs,
     this.thumbnailPage = 1,
     this.coordsCsvUrl,
     this.supportsTajweedColors = false,
+    this.isIndoPak = false,
   });
 
   final String id;
@@ -104,6 +135,7 @@ final class MushafEdition {
   final String subtitleAr;
   final String sourceLabelAr;
   final QuranRiwayah riwayah;
+  final MushafEditionRiwayahGroup riwayahGroup;
   final int totalPages;
   final String baseUrl;
   final String filePrefix;
@@ -115,6 +147,7 @@ final class MushafEdition {
   final int thumbnailPage;
   final String? coordsCsvUrl;
   final bool supportsTajweedColors;
+  final bool isIndoPak;
 
   bool get hasAyahCoordinates =>
       coordsCsvUrl != null && coordsCsvUrl!.isNotEmpty;
@@ -122,6 +155,33 @@ final class MushafEdition {
   double get aspectRatio => referenceWidth / referenceHeight;
 
   int clampPage(int page) => page.clamp(1, totalPages);
+
+  bool matchesFilter(MushafEditionFilter filter) {
+    return switch (filter) {
+      MushafEditionFilter.all => true,
+      MushafEditionFilter.hafs =>
+        riwayahGroup == MushafEditionRiwayahGroup.hafs,
+      MushafEditionFilter.warsh =>
+        riwayahGroup == MushafEditionRiwayahGroup.warsh,
+      MushafEditionFilter.qalun =>
+        riwayahGroup == MushafEditionRiwayahGroup.qalun,
+      MushafEditionFilter.duri =>
+        riwayahGroup == MushafEditionRiwayahGroup.duri,
+      MushafEditionFilter.tajweed => supportsTajweedColors,
+      MushafEditionFilter.indopak => isIndoPak,
+      MushafEditionFilter.other =>
+        riwayahGroup == MushafEditionRiwayahGroup.shubah ||
+            riwayahGroup == MushafEditionRiwayahGroup.susi,
+    };
+  }
+
+  /// Maps a page from this edition safely to the 604-page reference index used
+  /// by offline surah/juz/khatmah tables so non-604 editions never go out of bounds.
+  int toReference604Page(int page) => MushafPageSyncHelper.mapPage(
+    page: page,
+    fromTotalPages: totalPages,
+    toTotalPages: 604,
+  );
 
   String fileNameForPage(int page) {
     final safe = clampPage(page);
@@ -136,16 +196,18 @@ final class MushafEdition {
   String get thumbnailUrl => pageUrl(thumbnailPage);
 }
 
-/// Flexible registry of verified scanned Mushaf editions for Hafs & Warsh.
+/// Flexible registry of 15 live HTTP-200 verified scanned Mushaf editions across
+/// Hafs, Warsh, Qalun, Shu'bah, Al-Duri, Al-Susi, Tajweed V4, and IndoPak 15-line.
 ///
 /// Zero page images are bundled inside app assets so `arm64-v8a` APK stays
-/// compact (~31–33 MB). All URLs below were verified live (`HTTP 200` PNG/JPG).
+/// compact. Every edition below passed strict `HTTP 200` + `image/*` + `>2KB`
+/// checks on page 1, middle page, and last page.
 abstract final class MushafEditionRegistry {
   static const List<MushafEdition> catalog = <MushafEdition>[
-    // ─── Hafs 'an Asim ────────────────────────────────────────────────────
+    // ─── Hafs 'an Asim (5) ────────────────────────────────────────────────
     MushafEdition(
       id: 'madinah_classic_hafs',
-      nameAr: 'مصحف المدينة الكلاسيكي',
+      nameAr: 'مصحف المدينة الكلاسيكي (١٤٠٥هـ)',
       subtitleAr: '١٥ سطراً • طبعة عالية الوضوح وخفيفة الحجم',
       sourceLabelAr: 'مجمع الملك فهد / Quran.com',
       riwayah: QuranRiwayah.hafs,
@@ -160,7 +222,7 @@ abstract final class MushafEditionRegistry {
     ),
     MushafEdition(
       id: 'tajweed_hafs',
-      nameAr: 'مصحف التجويد الملوّن (حفص)',
+      nameAr: 'مصحف التجويد الملوّن (دار المعرفة — حفص)',
       subtitleAr: 'أحكام التجويد ملوّنة داخل الصفحات',
       sourceLabelAr: 'مشروع آيات / QuranHub CDN',
       riwayah: QuranRiwayah.hafs,
@@ -172,6 +234,22 @@ abstract final class MushafEditionRegistry {
       referenceWidth: 456,
       referenceHeight: 707,
       approxSizeMb: 72,
+      supportsTajweedColors: true,
+    ),
+    MushafEdition(
+      id: 'tajweed_v4_light',
+      nameAr: 'مصحف التجويد الملوّن (مجمع الملك فهد V4)',
+      subtitleAr: 'دقة فائقة بخط مجمع الملك فهد مع ألوان التجويد',
+      sourceLabelAr: 'SakinaDevGroup / jsDelivr CDN',
+      riwayah: QuranRiwayah.hafs,
+      totalPages: 604,
+      baseUrl: 'https://cdn.jsdelivr.net/gh/SakinaDevGroup/mushaf-tajweed-cdn@main/light/',
+      filePrefix: 'p',
+      pagePadding: 0,
+      extension: 'png',
+      referenceWidth: 1080,
+      referenceHeight: 2160,
+      approxSizeMb: 98,
       supportsTajweedColors: true,
     ),
     MushafEdition(
@@ -190,14 +268,48 @@ abstract final class MushafEditionRegistry {
       approxSizeMb: 185,
       coordsCsvUrl: 'https://cdn.jsdelivr.net/gh/QuranHub/quran-pages-images@main/kfgqpc/hafs-wasat/data/data.csv',
     ),
+    MushafEdition(
+      id: 'motakafi_hafs',
+      nameAr: 'مصحف المدينة WebP (حفص — معتكفي)',
+      subtitleAr: 'صور WebP سريعة ومضبوطة لطبعة مجمع الملك فهد',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.hafs,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/hafs/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 102,
+    ),
 
-    // ─── Warsh 'an Nafi' ──────────────────────────────────────────────────
+    // ─── IndoPak 15-Line Naskh (1) ───────────────────────────────────────
+    MushafEdition(
+      id: 'indopak_15_line',
+      nameAr: 'المصحف الهندي / النستعليق (١٥ سطراً — ٦١٠ صفحة)',
+      subtitleAr: 'طبعة ١٥ سطراً القياسية بالرسم الهندي الواضح',
+      sourceLabelAr: 'IndoPak 15-Line / jsDelivr CDN',
+      riwayah: QuranRiwayah.hafs,
+      totalPages: 610,
+      baseUrl: 'https://cdn.jsdelivr.net/gh/1uc1d23/IndoPak-15-Line-Naskh-Mushaf-Page-Images@main/standardized_pages/',
+      filePrefix: '',
+      pagePadding: 0,
+      extension: 'png',
+      referenceWidth: 1607,
+      referenceHeight: 2411,
+      approxSizeMb: 180,
+      isIndoPak: true,
+    ),
+
+    // ─── Warsh 'an Nafi' (4) ─────────────────────────────────────────────
     MushafEdition(
       id: 'kfgqpc_warsh',
       nameAr: 'مصحف المدينة (ورش — مجمع الملك فهد)',
       subtitleAr: 'الطبعة الرسمية برواية ورش عن نافع',
       sourceLabelAr: 'مجمع الملك فهد / QuranHub CDN',
       riwayah: QuranRiwayah.warsh,
+      riwayahGroup: MushafEditionRiwayahGroup.warsh,
       totalPages: 604,
       baseUrl: 'https://cdn.jsdelivr.net/gh/QuranHub/quran-pages-images@main/kfgqpc/warsh/',
       filePrefix: '',
@@ -213,6 +325,7 @@ abstract final class MushafEditionRegistry {
       subtitleAr: 'تحميل أسرع وحجم أقل للقراءة اليومية',
       sourceLabelAr: 'Quran.com (Warsh)',
       riwayah: QuranRiwayah.warsh,
+      riwayahGroup: MushafEditionRiwayahGroup.warsh,
       totalPages: 604,
       baseUrl: 'https://android.quran.com/data/warsh/width_1024/',
       filePrefix: 'page',
@@ -228,6 +341,7 @@ abstract final class MushafEditionRegistry {
       subtitleAr: 'ضبط ورش • يدعم تظليل الآيات باللمس',
       sourceLabelAr: 'مشروع آيات / QuranHub CDN',
       riwayah: QuranRiwayah.warsh,
+      riwayahGroup: MushafEditionRiwayahGroup.warsh,
       totalPages: 604,
       baseUrl: 'https://cdn.jsdelivr.net/gh/QuranHub/quran-pages-images@main/ayat/warsh/',
       filePrefix: '',
@@ -238,10 +352,113 @@ abstract final class MushafEditionRegistry {
       approxSizeMb: 70,
       coordsCsvUrl: 'https://cdn.jsdelivr.net/gh/QuranHub/quran-pages-images@main/ayat/warsh/data/data.csv',
     ),
+    MushafEdition(
+      id: 'motakafi_warsh',
+      nameAr: 'مصحف المدينة WebP (ورش — معتكفي)',
+      subtitleAr: 'طبعة مجمع الملك فهد برواية ورش بصيغة WebP خفيفة',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.warsh,
+      riwayahGroup: MushafEditionRiwayahGroup.warsh,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/warsh/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 75,
+    ),
+
+    // ─── Qalun 'an Nafi' (2) ─────────────────────────────────────────────
+    MushafEdition(
+      id: 'madinah_qalun_hd',
+      nameAr: 'مصحف المدينة برواية قالون عن نافع (HD)',
+      subtitleAr: 'طبعة مجمع الملك فهد عالية الدقة برواية قالون',
+      sourceLabelAr: 'Quran.com (Qaloon)',
+      riwayah: QuranRiwayah.hafs,
+      riwayahGroup: MushafEditionRiwayahGroup.qalun,
+      totalPages: 604,
+      baseUrl: 'https://android.quran.com/data/qaloon/width_1024/',
+      filePrefix: 'page',
+      pagePadding: 3,
+      extension: 'png',
+      referenceWidth: 1024,
+      referenceHeight: 1600,
+      approxSizeMb: 88,
+    ),
+    MushafEdition(
+      id: 'motakafi_qalun',
+      nameAr: 'مصحف المدينة WebP (قالون عن نافع)',
+      subtitleAr: 'طبعة مجمع الملك فهد برواية قالون بصيغة WebP',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.hafs,
+      riwayahGroup: MushafEditionRiwayahGroup.qalun,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/qalun/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 82,
+    ),
+
+    // ─── Shu'bah, Al-Duri, Al-Susi (3) ───────────────────────────────────
+    MushafEdition(
+      id: 'motakafi_shubah',
+      nameAr: 'مصحف المدينة برواية شعبة عن عاصم',
+      subtitleAr: 'طبعة مجمع الملك فهد الرسمية بصيغة WebP',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.hafs,
+      riwayahGroup: MushafEditionRiwayahGroup.shubah,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/shubah/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 74,
+    ),
+    MushafEdition(
+      id: 'motakafi_duri',
+      nameAr: 'مصحف المدينة برواية الدوري عن أبي عمرو',
+      subtitleAr: 'طبعة مجمع الملك فهد الرسمية بصيغة WebP',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.hafs,
+      riwayahGroup: MushafEditionRiwayahGroup.duri,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/duri/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 73,
+    ),
+    MushafEdition(
+      id: 'motakafi_susi',
+      nameAr: 'مصحف المدينة برواية السوسي عن أبي عمرو',
+      subtitleAr: 'طبعة مجمع الملك فهد الرسمية بصيغة WebP',
+      sourceLabelAr: 'Motakafi / Cloudflare Pages',
+      riwayah: QuranRiwayah.hafs,
+      riwayahGroup: MushafEditionRiwayahGroup.susi,
+      totalPages: 604,
+      baseUrl: 'https://motakafi-mushaf.pages.dev/images/susi/',
+      filePrefix: '',
+      pagePadding: 3,
+      extension: 'webp',
+      referenceWidth: 654,
+      referenceHeight: 960,
+      approxSizeMb: 70,
+    ),
   ];
 
   static List<MushafEdition> forRiwayah(QuranRiwayah riwayah) =>
       catalog.where((e) => e.riwayah == riwayah).toList(growable: false);
+
+  static List<MushafEdition> forFilter(MushafEditionFilter filter) =>
+      catalog.where((e) => e.matchesFilter(filter)).toList(growable: false);
 
   static MushafEdition defaultForRiwayah(QuranRiwayah riwayah) =>
       riwayah == QuranRiwayah.warsh

@@ -9,7 +9,6 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
-import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../domain/mushaf_edition_entities.dart';
 import 'mushaf_scanned_providers.dart';
@@ -26,7 +25,7 @@ class MushafEditionsScreen extends ConsumerStatefulWidget {
 }
 
 class _MushafEditionsScreenState extends ConsumerState<MushafEditionsScreen> {
-  QuranRiwayah? _riwayahFilter;
+  MushafEditionFilter _filter = MushafEditionFilter.all;
 
   Future<void> _selectAndOpen(MushafEdition edition) async {
     final prefs = ref.read(userPreferencesProvider);
@@ -39,7 +38,9 @@ class _MushafEditionsScreenState extends ConsumerState<MushafEditionsScreen> {
     await ref
         .read(mushafScannedPrefsProvider.notifier)
         .selectEdition(edition.id);
-    if (ref.read(quranRiwayahProvider) != edition.riwayah) {
+    if ((edition.riwayahGroup == MushafEditionRiwayahGroup.hafs ||
+            edition.riwayahGroup == MushafEditionRiwayahGroup.warsh) &&
+        ref.read(quranRiwayahProvider) != edition.riwayah) {
       await ref.read(quranRiwayahProvider.notifier).setRiwayah(edition.riwayah);
     }
     if (!mounted) {
@@ -95,9 +96,7 @@ class _MushafEditionsScreenState extends ConsumerState<MushafEditionsScreen> {
       userPreferencesProvider.select((p) => p.useArabicDigits),
     );
 
-    final editions = _riwayahFilter == null
-        ? MushafEditionRegistry.catalog
-        : MushafEditionRegistry.forRiwayah(_riwayahFilter!);
+    final editions = MushafEditionRegistry.forFilter(_filter);
 
     return Scaffold(
       appBar: AppBar(
@@ -118,36 +117,29 @@ class _MushafEditionsScreenState extends ConsumerState<MushafEditionsScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
-                'تُحمَّل صور الصفحات عند الحاجة فقط (لا تُدمج داخل التطبيق لإبقاء '
-                'حجم الـ APK خفيفاً). تُحفظ كل صفحة تلقائياً عند فتحها مع تحميل استباقي '
-                'للصفحات المجاورة لتقليب فوري دون انقطاع.',
+                '${MushafEditionRegistry.catalog.length} طبعة موثقة ومفحوصة (HTTP 200) — '
+                'تُحمَّل صور الصفحات عند الحاجة فقط دون دمجها داخل التطبيق لإبقاء '
+                'حجم الـ APK خفيفاً.',
                 style: theme.textTheme.bodySmall,
               ),
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('الكل'),
-                selected: _riwayahFilter == null,
-                onSelected: (_) => setState(() => _riwayahFilter = null),
-              ),
-              ChoiceChip(
-                label: const Text('حفص عن عاصم'),
-                selected: _riwayahFilter == QuranRiwayah.hafs,
-                onSelected: (_) =>
-                    setState(() => _riwayahFilter = QuranRiwayah.hafs),
-              ),
-              ChoiceChip(
-                label: const Text('ورش عن نافع'),
-                selected: _riwayahFilter == QuranRiwayah.warsh,
-                onSelected: (_) =>
-                    setState(() => _riwayahFilter = QuranRiwayah.warsh),
-              ),
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final f in MushafEditionFilter.values) ...[
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(f.labelAr),
+                    selected: _filter == f,
+                    onSelected: (_) => setState(() => _filter = f),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
           ),
           if (queue.lastError != null && queue.failedPages > 0) ...[
             const SizedBox(height: 12),
@@ -271,10 +263,16 @@ class _EditionCard extends ConsumerWidget {
                         runSpacing: 4,
                         children: [
                           _Badge(
-                            label: edition.riwayah.labelAr,
+                            label: edition.riwayahGroup.labelAr,
                             bg: ext.subtleBadgeSurface,
                             fg: theme.colorScheme.primary,
                           ),
+                          if (edition.isIndoPak)
+                            _Badge(
+                              label: 'الخط الهندي',
+                              bg: theme.colorScheme.secondaryContainer,
+                              fg: theme.colorScheme.onSecondaryContainer,
+                            ),
                           if (edition.supportsTajweedColors)
                             _Badge(
                               label: 'تجويد ملوّن',

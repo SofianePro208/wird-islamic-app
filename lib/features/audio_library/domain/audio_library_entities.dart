@@ -2,15 +2,17 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../quran/domain/audio_entities.dart';
 
-/// Filter mode for browsing the 34-reciter MP3 library by riwayah.
+/// Filter mode for browsing the full MP3Quran v3 library by riwayah group.
 enum ReciterRiwayahFilter {
   all('الكل'),
   hafs('حفص'),
-  warsh('ورش');
+  warsh('ورش'),
+  qalun('قالون'),
+  duri('الدوري'),
+  other('روايات أخرى');
 
   const ReciterRiwayahFilter(this.labelAr);
   final String labelAr;
@@ -20,7 +22,8 @@ enum ReciterRiwayahFilter {
 enum ReciterStyleFilter {
   all('الكل'),
   murattal('مرتل'),
-  mujawwad('مجود');
+  mujawwad('مجود'),
+  muallim('معلم');
 
   const ReciterStyleFilter(this.labelAr);
   final String labelAr;
@@ -308,6 +311,7 @@ List<QuranReciter> filterReciters({
   required List<QuranReciter> reciters,
   ReciterRiwayahFilter riwayahFilter = ReciterRiwayahFilter.all,
   ReciterStyleFilter styleFilter = ReciterStyleFilter.all,
+  bool completeOnly = false,
   bool favoritesOnly = false,
   Set<String> favoriteIds = const <String>{},
   String query = '',
@@ -315,12 +319,25 @@ List<QuranReciter> filterReciters({
   final normalizedQuery = ArabicNormalizer.normalizeForSearch(query);
   return reciters
       .where((reciter) {
+        final group = reciter.effectiveRiwayahGroup;
         if (riwayahFilter == ReciterRiwayahFilter.hafs &&
-            reciter.riwayah != AudioRiwayahPreference.hafs) {
+            group != ReciterRiwayahGroup.hafs) {
           return false;
         }
         if (riwayahFilter == ReciterRiwayahFilter.warsh &&
-            reciter.riwayah != AudioRiwayahPreference.warsh) {
+            group != ReciterRiwayahGroup.warsh) {
+          return false;
+        }
+        if (riwayahFilter == ReciterRiwayahFilter.qalun &&
+            group != ReciterRiwayahGroup.qalun) {
+          return false;
+        }
+        if (riwayahFilter == ReciterRiwayahFilter.duri &&
+            group != ReciterRiwayahGroup.duri) {
+          return false;
+        }
+        if (riwayahFilter == ReciterRiwayahFilter.other &&
+            group != ReciterRiwayahGroup.other) {
           return false;
         }
         if (styleFilter == ReciterStyleFilter.murattal &&
@@ -331,12 +348,19 @@ List<QuranReciter> filterReciters({
             reciter.style != RecitationStyle.mujawwad) {
           return false;
         }
+        if (styleFilter == ReciterStyleFilter.muallim &&
+            reciter.style != RecitationStyle.muallim) {
+          return false;
+        }
+        if (completeOnly && !reciter.hasFullMushaf) {
+          return false;
+        }
         if (favoritesOnly && !favoriteIds.contains(reciter.id)) {
           return false;
         }
         if (normalizedQuery.isNotEmpty) {
           final haystack = ArabicNormalizer.normalizeForSearch(
-            '${reciter.nameAr} ${reciter.styleAr} ${reciter.countryAr}',
+            '${reciter.nameAr} ${reciter.styleAr} ${reciter.countryAr} ${group.labelAr}',
           );
           if (!haystack.contains(normalizedQuery)) {
             return false;

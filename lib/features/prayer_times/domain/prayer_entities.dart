@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/storage/user_preferences.dart';
+
 /// Daily prayer slots displayed in schedules and monthly timetables.
 enum PrayerType {
   fajr('الفجر', true),
@@ -58,7 +60,7 @@ enum LocationSourceType {
   }
 }
 
-/// Offline curated city entry bundled in `assets/data/cities.json`.
+/// Offline curated city/state entry used by the global offline location picker.
 @immutable
 final class CityLocation {
   const CityLocation({
@@ -69,6 +71,7 @@ final class CityLocation {
     required this.latitude,
     required this.longitude,
     required this.timezoneId,
+    this.suggestedMethod,
   });
 
   factory CityLocation.fromJson(Map<String, dynamic> json) {
@@ -80,6 +83,9 @@ final class CityLocation {
       latitude: (json['lat'] as num).toDouble(),
       longitude: (json['lng'] as num).toDouble(),
       timezoneId: json['tz'] as String,
+      suggestedMethod: json['method'] is String
+          ? CalculationMethodId.fromKey(json['method'] as String)
+          : null,
     );
   }
 
@@ -90,6 +96,7 @@ final class CityLocation {
   final double latitude;
   final double longitude;
   final String timezoneId;
+  final CalculationMethodId? suggestedMethod;
 
   String get displayLabel =>
       code.isNotEmpty ? '$code - $nameAr' : '$nameAr، $countryAr';

@@ -10,6 +10,7 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../audio_library/data/reciters_catalog_repository.dart';
 import '../../hadith/domain/hadith_entities.dart';
 import '../../hadith/presentation/hadith_providers.dart';
 import '../../home/domain/tools_catalog.dart';
@@ -187,8 +188,11 @@ class _UniversalSearchScreenState extends ConsumerState<UniversalSearchScreen> {
               .take(5)
               .toList(growable: false);
 
+    final loadedReciters =
+        ref.watch(recitersCatalogProvider).asData?.value ??
+        QuranReciter.catalog;
     final allReciters = <QuranReciter>[
-      ...QuranReciter.catalog,
+      ...loadedReciters,
       ...KidsMuallimCatalog.reciters,
     ];
     final matchedReciters = norm.isEmpty
@@ -196,10 +200,10 @@ class _UniversalSearchScreenState extends ConsumerState<UniversalSearchScreen> {
         : allReciters
               .where(
                 (r) => ArabicNormalizer.normalizeForSearch(
-                  '${r.nameAr} ${r.styleAr} ${r.countryAr}',
+                  '${r.nameAr} ${r.styleAr} ${r.countryAr} ${r.effectiveRiwayahGroup.labelAr}',
                 ).contains(norm),
               )
-              .take(6)
+              .take(8)
               .toList(growable: false);
 
     final matchedRadios = norm.isEmpty

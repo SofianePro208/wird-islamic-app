@@ -43,11 +43,29 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('MushafEditionRegistry & variable page counts', () {
-    test('contains 6 unique verified editions (3 Hafs + 3 Warsh)', () {
-      expect(MushafEditionRegistry.catalog.length, 6);
-      expect(MushafEditionRegistry.catalog.map((e) => e.id).toSet().length, 6);
-      expect(MushafEditionRegistry.forRiwayah(QuranRiwayah.hafs).length, 3);
-      expect(MushafEditionRegistry.forRiwayah(QuranRiwayah.warsh).length, 3);
+    test('contains 15 unique verified editions across Hafs, Warsh, Qalun, Shubah, Duri, Susi & IndoPak', () {
+      expect(MushafEditionRegistry.catalog.length, 15);
+      expect(MushafEditionRegistry.catalog.map((e) => e.id).toSet().length, 15);
+      expect(
+        MushafEditionRegistry.forFilter(MushafEditionFilter.hafs).length,
+        6,
+      );
+      expect(
+        MushafEditionRegistry.forFilter(MushafEditionFilter.warsh).length,
+        4,
+      );
+      expect(
+        MushafEditionRegistry.forFilter(MushafEditionFilter.qalun).length,
+        2,
+      );
+      expect(
+        MushafEditionRegistry.forFilter(MushafEditionFilter.duri).length,
+        1,
+      );
+      expect(
+        MushafEditionRegistry.forFilter(MushafEditionFilter.indopak).length,
+        1,
+      );
 
       for (final edition in MushafEditionRegistry.catalog) {
         expect(edition.baseUrl, startsWith('https://'));
@@ -432,7 +450,7 @@ aya_id,page,x,y
       );
 
       expect(find.text('المصاحف الورقية'), findsOneWidget);
-      expect(find.text('مصحف المدينة الكلاسيكي'), findsOneWidget);
+      expect(find.textContaining('مصحف المدينة الكلاسيكي'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
