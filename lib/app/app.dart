@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/providers/core_providers.dart';
+import '../features/onboarding/presentation/onboarding_providers.dart';
 import '../features/prayer_times/presentation/prayer_providers.dart';
 import '../features/privacy_lock/presentation/privacy_lock_providers.dart';
 import '../features/widgets_studio/presentation/widget_studio_providers.dart';
@@ -39,6 +40,9 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
       unawaited(_consumeInitialRoute());
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         unawaited(syncExtraWidgetsFromWidgetRef(ref));
+      }
+      if (!ref.read(onboardingCompletedProvider)) {
+        _router.go(AppRoutes.onboarding);
       }
     });
   }
@@ -95,6 +99,7 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }

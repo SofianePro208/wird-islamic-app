@@ -12,6 +12,7 @@ import '../../features/hadith/presentation/hadith_detail_screen.dart';
 import '../../features/hadith/presentation/hadith_list_screen.dart';
 import '../../features/hadith/presentation/hadith_share_card_screen.dart';
 import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
+import '../../features/home/presentation/home_customize_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/kids_corner/presentation/kids_corner_screen.dart';
 import '../../features/knowledge_library/presentation/knowledge_library_screen.dart';
@@ -21,6 +22,7 @@ import '../../features/memorization/presentation/memorization_review_screen.dart
 import '../../features/mosque_dnd/presentation/mosque_dnd_screen.dart';
 import '../../features/mushaf_scanned/presentation/mushaf_editions_screen.dart';
 import '../../features/mushaf_scanned/presentation/scanned_mushaf_reader_screen.dart';
+import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -88,6 +90,8 @@ abstract final class AppRoutes {
   static const String privacyLock = '/settings/privacy-lock';
   static const String kidsCorner = '/kids';
   static const String knowledgeLibrary = '/library';
+  static const String onboarding = '/onboarding';
+  static const String homeCustomize = '/home/customize';
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -466,6 +470,18 @@ GoRouter createAppRouter() {
           final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
           return KnowledgeLibraryScreen(initialTab: tab);
         },
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        name: 'onboarding',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.homeCustomize,
+        name: 'homeCustomize',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const HomeCustomizeScreen(),
       ),
     ],
   );

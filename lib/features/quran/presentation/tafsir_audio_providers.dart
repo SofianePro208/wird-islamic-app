@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../audio_library/presentation/audio_library_providers.dart';
+import '../../live_radio/presentation/radio_providers.dart';
+import '../data/android_auto_media_tree.dart';
 import '../data/audio_download_manager.dart';
 import '../data/drift_tafsir_repository.dart';
 import '../data/quran_audio_handler.dart';
@@ -45,6 +47,15 @@ final quranAudioHandlerProvider = Provider<QuranAudioHandler>((ref) {
               position: position,
               duration: duration,
             ),
+      );
+    },
+    mediaTreeBuilder: () {
+      final lib = ref.read(audioLibraryProvider);
+      final radioFavs = ref.read(radioFavoritesProvider);
+      return AndroidAutoMediaTree(
+        favoriteReciterIds: lib.favoriteReciterIds,
+        favoriteRadioIds: radioFavs,
+        playlists: lib.playlists,
       );
     },
   );

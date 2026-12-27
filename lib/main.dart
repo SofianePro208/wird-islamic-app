@@ -18,8 +18,10 @@ import 'features/audio_library/data/audio_library_repository.dart';
 import 'features/audio_library/data/reciter_portrait_cache.dart';
 import 'features/audio_library/domain/audio_library_entities.dart';
 import 'features/audio_library/presentation/audio_library_providers.dart';
+import 'features/live_radio/presentation/radio_providers.dart';
 import 'features/prayer_times/data/adhan_notification_service_impl.dart';
 import 'features/prayer_times/presentation/prayer_providers.dart';
+import 'features/quran/data/android_auto_media_tree.dart';
 import 'features/quran/data/audio_download_manager.dart';
 import 'features/quran/data/quran_audio_handler.dart';
 import 'features/quran/domain/audio_entities.dart';
@@ -39,6 +41,7 @@ Future<QuranAudioHandler> _initAudioHandler({
   required AudioDownloadManager downloadManager,
   required ReciterPortraitCache portraitCache,
   required AudioLibraryRepository libraryRepo,
+  required SharedPreferences prefs,
 }) async {
   void persistResume(
     String reciterId,
@@ -75,18 +78,29 @@ Future<QuranAudioHandler> _initAudioHandler({
     return file != null ? Uri.file(file.path) : null;
   }
 
+  AndroidAutoMediaTree buildMediaTree() {
+    return AndroidAutoMediaTree(
+      favoriteReciterIds: libraryRepo.loadFavoriteReciters(),
+      favoriteRadioIds:
+          (prefs.getStringList(RadioFavoritesRepository.storageKey) ??
+                  const <String>[])
+              .toSet(),
+      playlists: libraryRepo.loadPlaylists(),
+    );
+  }
+
   try {
     return await AudioService.init(
       builder: () => QuranAudioHandler(
         downloadManager: downloadManager,
         portraitFileResolver: resolvePortrait,
         onPositionSaved: persistResume,
+        mediaTreeBuilder: buildMediaTree,
       ),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.wird.wird.audio',
         androidNotificationChannelName: 'تلاوة القرآن الكريم — وِرد',
-        androidNotificationChannelDescription:
-            'أدوات التحكم بالتلاوة الصوتية في الخلفية وشاشة القفل',
+        androidNotificationChannelDescription: 'أدوات التحكم بالتلاوة الصوتية في الخلفية وشاشة القفل وAndroid Auto',
         androidNotificationOngoing: true,
       ),
     );
@@ -95,6 +109,7 @@ Future<QuranAudioHandler> _initAudioHandler({
       downloadManager: downloadManager,
       portraitFileResolver: resolvePortrait,
       onPositionSaved: persistResume,
+      mediaTreeBuilder: buildMediaTree,
     );
   }
 }
@@ -119,6 +134,7 @@ Future<void> main() async {
     downloadManager: downloadManager,
     portraitCache: portraitCache,
     libraryRepo: libraryRepo,
+    prefs: sharedPreferences,
   );
 
   runApp(

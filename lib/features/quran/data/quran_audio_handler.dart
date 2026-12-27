@@ -5,7 +5,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../live_radio/domain/radio_entities.dart';
 import '../domain/audio_entities.dart';
+import 'android_auto_media_tree.dart';
 import 'audio_download_manager.dart';
 
 /// Background-capable Quran audio handler integrating `audio_service`,
@@ -19,6 +21,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     AudioPlayer? player,
     this.portraitFileResolver,
     this.onPositionSaved,
+    this.mediaTreeBuilder,
   }) : _player = player ?? AudioPlayer() {
     _subscriptions.add(
       _player.playbackEventStream.listen(
@@ -147,6 +150,10 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     Duration duration,
   )?
   onPositionSaved;
+
+  /// Optional supplier of the live Android Auto browse tree (favorites, radio,
+  /// Hafs reciters, Warsh reciters).
+  final AndroidAutoMediaTree Function()? mediaTreeBuilder;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final StreamController<QuranAudioSnapshot> _snapshotController =
       StreamController<QuranAudioSnapshot>.broadcast();
@@ -1021,6 +1028,63 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
         speed: isLive ? 1.0 : _player.speed,
       ),
     );
+  }
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
+    final tree = mediaTreeBuilder?.call() ?? const AndroidAutoMediaTree();
+    return tree.getChildren(parentMediaId);
+  }
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (mediaId.startsWith(AndroidAutoMediaTree.playRadioPrefix)) {
+      final stationId = mediaId.substring(
+        AndroidAutoMediaTree.playRadioPrefix.length,
+      );
+      final station = QuranRadioStation.byId(stationId);
+      if (station != null) {
+        await playLiveStream(
+          id: station.id,
+          title: station.nameAr,
+          subtitle: station.category.labelAr,
+          url: station.streamUrl,
+        );
+      }
+      return;
+    }
+
+    if (mediaId.startsWith(AndroidAutoMediaTree.playSurahPrefix)) {
+      final spec = mediaId.substring(
+        AndroidAutoMediaTree.playSurahPrefix.length,
+      );
+      final sep = spec.indexOf(':');
+      if (sep <= 0) {
+        return;
+      }
+      final reciterId = spec.substring(0, sep);
+      final surahId = int.tryParse(spec.substring(sep + 1));
+      if (surahId == null || surahId < 1 || surahId > 114) {
+        return;
+      }
+      final reciter = QuranReciter.byId(reciterId);
+      if (!reciter.hasSurah(surahId)) {
+        return;
+      }
+      await playSurah(
+        reciter: reciter,
+        surahId: surahId,
+        surahNameAr: AndroidAutoMediaTree.surahName(surahId),
+        totalAyahs: 7,
+        forceFullSurah: true,
+      );
+    }
   }
 
   /// Releases all stream subscriptions, timers, controllers, and the player.

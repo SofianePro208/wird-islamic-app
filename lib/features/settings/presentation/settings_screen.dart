@@ -12,6 +12,7 @@ import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
+import '../../onboarding/presentation/onboarding_providers.dart';
 import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../senior_mode/presentation/senior_mode_providers.dart';
@@ -563,6 +564,39 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.knowledgeLibrary),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.dashboard_customize_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('تخصيص الشاشة الرئيسية'),
+                  subtitle: const Text(
+                    'إظهار أو إخفاء البطاقات وإعادة ترتيبها بالسحب والإفلات',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.homeCustomize),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.explore_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('إعادة تشغيل معالج الإعداد'),
+                  subtitle: const Text(
+                    'مراجعة خطوات الثيم والموقع والرواية والإشعارات الأولية',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await ref
+                        .read(onboardingCompletedProvider.notifier)
+                        .resetForReplay();
+                    if (context.mounted) {
+                      await context.push(AppRoutes.onboarding);
+                    }
+                  },
                 ),
               ],
             ),

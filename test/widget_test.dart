@@ -264,7 +264,10 @@ Future<void> _pumpWirdApp(
   Size surfaceSize = const Size(412, 915),
   LocationRepository? locationRepo,
 }) async {
-  SharedPreferences.setMockInitialValues(initialPrefs);
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'onboarding_completed_v1': true,
+    ...initialPrefs,
+  });
   final prefs = await SharedPreferences.getInstance();
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
