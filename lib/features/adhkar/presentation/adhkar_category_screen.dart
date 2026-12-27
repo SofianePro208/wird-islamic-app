@@ -10,12 +10,14 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../senior_mode/domain/arabic_tts_service.dart';
+import '../../senior_mode/presentation/senior_mode_providers.dart';
 import '../domain/adhkar_entities.dart';
 import 'adhkar_providers.dart';
 
 /// Interactive Adhkar category reader featuring tap-to-count cards, haptics,
 /// smooth auto-scroll to the next unfinished item, progress tracking, copy/share,
-/// favorite toggle, and category reset confirmation.
+/// optional Arabic TTS readout, favorite toggle, and category reset confirmation.
 class AdhkarCategoryScreen extends ConsumerStatefulWidget {
   const AdhkarCategoryScreen({
     super.key,
@@ -33,8 +35,71 @@ class AdhkarCategoryScreen extends ConsumerStatefulWidget {
 
 class _AdhkarCategoryScreenState extends ConsumerState<AdhkarCategoryScreen> {
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
+  int? _speakingItemId;
+  ArabicTtsService? _ttsService;
+
+  @override
+  void initState() {
+    super.initState();
+    _ttsService = ref.read(arabicTtsServiceProvider);
+    _ttsService?.setOnComplete(() {
+      if (mounted) {
+        setState(() => _speakingItemId = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ttsService?.setOnComplete(null);
+    if (_speakingItemId != null) {
+      unawaited(_ttsService?.stop());
+    }
+    super.dispose();
+  }
 
   GlobalKey _keyFor(int itemId) => _itemKeys.putIfAbsent(itemId, GlobalKey.new);
+
+  Future<void> _toggleSpeak(AdhkarItemModel item, bool ttsAvailable) async {
+    final tts = _ttsService;
+    if (tts == null) {
+      return;
+    }
+    if (_speakingItemId == item.id) {
+      await tts.stop();
+      if (mounted) {
+        setState(() => _speakingItemId = null);
+      }
+      return;
+    }
+    if (!ttsAvailable) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'محرك النطق العربي غير مثبّت على جهازك. يمكنك تثبيته من إعدادات الهاتف للاستماع.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    setState(() => _speakingItemId = item.id);
+    final started = await tts.speak(item.contentAr, rate: 0.88);
+    if (!mounted) {
+      return;
+    }
+    if (!started) {
+      setState(() => _speakingItemId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذّر تشغيل النطق الصوتي لهذا الذكر. تحقّق من توفر الصوت العربي في الجهاز.',
+          ),
+        ),
+      );
+    }
+  }
 
   Future<void> _onTapItem(
     AdhkarItemModel item,
@@ -151,6 +216,9 @@ class _AdhkarCategoryScreenState extends ConsumerState<AdhkarCategoryScreen> {
     final ext = context.wirdColors;
     final prefs = ref.watch(userPreferencesProvider);
     final itemsAsync = ref.watch(adhkarItemsProvider(widget.categoryId));
+    final ttsAvailable =
+        ref.watch(arabicTtsAvailableProvider).asData?.value ?? false;
+    final isSenior = ref.watch(seniorModeProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -246,8 +314,15 @@ class _AdhkarCategoryScreenState extends ConsumerState<AdhkarCategoryScreen> {
                         _AdhkarCard(
                           key: _keyFor(item.id),
                           item: item,
-                          quranFontScale: prefs.quranFontScale,
+                          quranFontScale: isSenior
+                              ? prefs.quranFontScale.clamp(1.25, 1.8)
+                              : prefs.quranFontScale,
                           useArabicDigits: useArabicDigits,
+                          isSpeaking: _speakingItemId == item.id,
+                          showTtsControl: ttsAvailable || isSenior,
+                          ttsAvailable: ttsAvailable,
+                          onToggleSpeak: () =>
+                              unawaited(_toggleSpeak(item, ttsAvailable)),
                           onTap: () => unawaited(_onTapItem(item, items)),
                           onReset: () => unawaited(
                             ref
@@ -289,6 +364,10 @@ class _AdhkarCard extends StatelessWidget {
     required this.item,
     required this.quranFontScale,
     required this.useArabicDigits,
+    required this.isSpeaking,
+    required this.showTtsControl,
+    required this.ttsAvailable,
+    required this.onToggleSpeak,
     required this.onTap,
     required this.onReset,
     required this.onToggleFavorite,
@@ -299,6 +378,10 @@ class _AdhkarCard extends StatelessWidget {
   final AdhkarItemModel item;
   final double quranFontScale;
   final bool useArabicDigits;
+  final bool isSpeaking;
+  final bool showTtsControl;
+  final bool ttsAvailable;
+  final VoidCallback onToggleSpeak;
   final VoidCallback onTap;
   final VoidCallback onReset;
   final VoidCallback onToggleFavorite;
@@ -398,42 +481,48 @@ class _AdhkarCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: done
-                                ? theme.colorScheme.primary
-                                : ext.subtleBadgeSurface,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                done
-                                    ? Icons.check_circle_rounded
-                                    : Icons.touch_app_rounded,
-                                size: 16,
-                                color: done
-                                    ? theme.colorScheme.onPrimary
-                                    : theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                done
-                                    ? 'مكتمل ($targetStr/$targetStr)'
-                                    : 'المتبقي: $remStr من $targetStr',
-                                style: theme.textTheme.labelMedium?.copyWith(
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: done
+                                  ? theme.colorScheme.primary
+                                  : ext.subtleBadgeSurface,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  done
+                                      ? Icons.check_circle_rounded
+                                      : Icons.touch_app_rounded,
+                                  size: 16,
                                   color: done
                                       ? theme.colorScheme.onPrimary
                                       : theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    done
+                                        ? 'مكتمل ($targetStr/$targetStr)'
+                                        : 'المتبقي: $remStr من $targetStr',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: done
+                                              ? theme.colorScheme.onPrimary
+                                              : theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         if (item.currentCount > 0)
@@ -445,9 +534,34 @@ class _AdhkarCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      spacing: 2,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (showTtsControl)
+                          IconButton(
+                            tooltip: isSpeaking
+                                ? 'إيقاف القراءة الصوتية'
+                                : (ttsAvailable
+                                      ? 'الاستماع للذكر'
+                                      : 'النطق العربي غير متوفر'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: onToggleSpeak,
+                            icon: Icon(
+                              isSpeaking
+                                  ? Icons.stop_circle_rounded
+                                  : (ttsAvailable
+                                        ? Icons.volume_up_rounded
+                                        : Icons.volume_off_outlined),
+                              size: 21,
+                              color: isSpeaking
+                                  ? theme.colorScheme.primary
+                                  : (ttsAvailable
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurfaceVariant),
+                            ),
+                          ),
                         IconButton(
                           tooltip: item.isFavorite
                               ? 'إزالة من المفضلة'

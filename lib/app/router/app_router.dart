@@ -13,6 +13,8 @@ import '../../features/hadith/presentation/hadith_list_screen.dart';
 import '../../features/hadith/presentation/hadith_share_card_screen.dart';
 import '../../features/hijri_calendar/presentation/hijri_calendar_view.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/kids_corner/presentation/kids_corner_screen.dart';
+import '../../features/knowledge_library/presentation/knowledge_library_screen.dart';
 import '../../features/live_radio/presentation/live_radio_screen.dart';
 import '../../features/manasik/presentation/manasik_screen.dart';
 import '../../features/memorization/presentation/memorization_review_screen.dart';
@@ -84,6 +86,8 @@ abstract final class AppRoutes {
   static const String floatingAdhkar = '/settings/floating-adhkar';
   static const String widgetStudio = '/settings/widgets';
   static const String privacyLock = '/settings/privacy-lock';
+  static const String kidsCorner = '/kids';
+  static const String knowledgeLibrary = '/library';
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -443,6 +447,24 @@ GoRouter createAppRouter() {
         builder: (context, state) {
           final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
           return ManasikScreen(initialTab: tab);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.kidsCorner,
+        name: 'kidsCorner',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return KidsCornerScreen(initialTab: tab);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.knowledgeLibrary,
+        name: 'knowledgeLibrary',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+          return KnowledgeLibraryScreen(initialTab: tab);
         },
       ),
     ],

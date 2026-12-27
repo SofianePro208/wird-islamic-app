@@ -18,6 +18,7 @@ final class WirdPlatformBridge {
 
   void Function(String route)? _deepLinkHandler;
   void Function(String recordingId)? _recorderCompleteHandler;
+  void Function()? _ttsCompleteHandler;
   bool _channelHandlerBound = false;
 
   void _ensureChannelHandler() {
@@ -34,6 +35,8 @@ final class WirdPlatformBridge {
         if (id is String) {
           _recorderCompleteHandler?.call(id);
         }
+      } else if (call.method == 'onTtsComplete') {
+        _ttsCompleteHandler?.call();
       }
     });
   }
@@ -47,6 +50,11 @@ final class WirdPlatformBridge {
     void Function(String recordingId)? handler,
   ) {
     _recorderCompleteHandler = handler;
+    _ensureChannelHandler();
+  }
+
+  void setTtsCompleteHandler(void Function()? handler) {
+    _ttsCompleteHandler = handler;
     _ensureChannelHandler();
   }
 
@@ -384,6 +392,46 @@ final class WirdPlatformBridge {
           false;
     } on Object {
       return false;
+    }
+  }
+
+  /// Checks whether an Android system Arabic Text-To-Speech voice is available.
+  Future<bool> isArabicTtsAvailable() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('isArabicTtsAvailable') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Speaks [text] using Android's system Arabic TTS engine.
+  Future<bool> speakArabic(String text, {double rate = 0.9}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('speakArabic', <String, Object>{
+            'text': text,
+            'rate': rate,
+          }) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Stops any active Arabic TTS utterance safely.
+  Future<void> stopArabicTts() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('stopArabicTts');
+    } on Object {
+      // Safe no-op on unsupported platforms or test bindings.
     }
   }
 }

@@ -305,6 +305,34 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.success(RecitationRecorderManager.clearAllRecordings(applicationContext))
                 }
 
+                "isArabicTtsAvailable" -> {
+                    ArabicTtsManager.checkArabicAvailability(applicationContext) { available ->
+                        runOnUiThread {
+                            result.success(available)
+                        }
+                    }
+                }
+
+                "speakArabic" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val rate = (call.argument<Double>("rate") ?: 0.9).toFloat()
+                    ArabicTtsManager.setOnCompleteCallback {
+                        runOnUiThread {
+                            platformChannel?.invokeMethod("onTtsComplete", null)
+                        }
+                    }
+                    ArabicTtsManager.speak(applicationContext, text, rate) { started ->
+                        runOnUiThread {
+                            result.success(started)
+                        }
+                    }
+                }
+
+                "stopArabicTts" -> {
+                    ArabicTtsManager.stop()
+                    result.success(null)
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -487,12 +515,15 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun onStop() {
         RecitationRecorderManager.releaseAll()
+        ArabicTtsManager.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
         stopPreview()
         RecitationRecorderManager.releaseAll()
+        ArabicTtsManager.setOnCompleteCallback(null)
+        ArabicTtsManager.shutdown()
         pendingSaveResult = null
         pendingSaveContent = null
         pendingPickResult = null

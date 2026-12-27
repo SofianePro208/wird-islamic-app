@@ -14,6 +14,7 @@ import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/quran_providers.dart';
+import '../../senior_mode/presentation/senior_mode_providers.dart';
 
 /// Complete Phase 1 settings screen persisting all preferences locally via
 /// [UserPreferencesNotifier] with explicit error reporting.
@@ -514,6 +515,54 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const WirdSectionHeader(title: 'العائلة وإمكانية الوصول'),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.accessibility_new_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('وضع كبار السن وضعاف البصر'),
+                  subtitle: const Text(
+                    'واجهة عالية التباين بـ 4 أزرار كبيرة فقط وخط واضح جداً',
+                  ),
+                  value: ref.watch(seniorModeProvider),
+                  onChanged: (enabled) => ref
+                      .read(seniorModeProvider.notifier)
+                      .setEnabled(enabled: enabled),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.child_care_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('ركن الطفل المسلم'),
+                  subtitle: const Text(
+                    'المصحف المعلّم لجزء عمّ، النجوم والأوسمة، وأذكار الطفل',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.kidsCorner),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.auto_stories_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('المكتبة المعرفية (Offline)'),
+                  subtitle: const Text(
+                    'السيرة النبوية، قصص الأنبياء، وفقه العبادات (س/ج)',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.knowledgeLibrary),
                 ),
               ],
             ),
