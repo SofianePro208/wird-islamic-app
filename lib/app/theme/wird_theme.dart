@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/user_preferences.dart';
+import 'wird_design_tokens.dart';
 
 /// Semantic brand color extension tailored for Wird's serene Islamic palette.
 @immutable
@@ -113,12 +114,39 @@ abstract final class WirdTheme {
 
   static ThemeData light([
     WirdThemePalette palette = WirdThemePalette.emerald,
+    Color? dynamicSeedColor,
   ]) {
+    if (dynamicSeedColor != null) {
+      final scheme = ColorScheme.fromSeed(seedColor: dynamicSeedColor);
+      final ext = WirdThemeColors.light.copyWith(
+        heroGradientStart: scheme.primary,
+        heroGradientEnd: scheme.tertiary,
+        subtleBadgeSurface: scheme.primaryContainer.withValues(alpha: 0.65),
+        cardBorder: scheme.outlineVariant.withValues(alpha: 0.55),
+      );
+      return _buildTheme(scheme, ext);
+    }
     final pair = _palettePair(palette, Brightness.light);
     return _buildTheme(pair.scheme, pair.ext);
   }
 
-  static ThemeData dark([WirdThemePalette palette = WirdThemePalette.emerald]) {
+  static ThemeData dark([
+    WirdThemePalette palette = WirdThemePalette.emerald,
+    Color? dynamicSeedColor,
+  ]) {
+    if (dynamicSeedColor != null) {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: dynamicSeedColor,
+        brightness: Brightness.dark,
+      );
+      final ext = WirdThemeColors.dark.copyWith(
+        heroGradientStart: scheme.primaryContainer,
+        heroGradientEnd: scheme.secondaryContainer,
+        subtleBadgeSurface: scheme.surfaceContainerHigh,
+        cardBorder: scheme.outlineVariant.withValues(alpha: 0.45),
+      );
+      return _buildTheme(scheme, ext);
+    }
     final pair = _palettePair(palette, Brightness.dark);
     return _buildTheme(pair.scheme, pair.ext);
   }
@@ -751,8 +779,19 @@ abstract final class WirdTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: ext.cardBorder),
+          borderRadius: BorderRadius.circular(WirdDesignTokens.cardRadius),
+          side: BorderSide(color: ext.cardBorder.withValues(alpha: 0.65)),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.brightness == Brightness.light
+            ? scheme.surfaceContainerLowest
+            : scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(WirdDesignTokens.sheetRadius),
+          ),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -761,10 +800,10 @@ abstract final class WirdTheme {
             : scheme.surfaceContainerLow,
         indicatorColor: scheme.primaryContainer,
         elevation: 0,
-        height: 70,
+        height: WirdDesignTokens.navBarHeight,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
-          return textTheme.labelMedium!.copyWith(
+          return textTheme.labelSmall!.copyWith(
             color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
           );
@@ -773,13 +812,13 @@ abstract final class WirdTheme {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
             color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
-            size: 24,
+            size: 22,
           );
         }),
       ),
       dividerTheme: DividerThemeData(
-        color: ext.cardBorder,
-        thickness: 1,
+        color: ext.cardBorder.withValues(alpha: 0.55),
+        thickness: 0.8,
         space: 1,
       ),
       snackBarTheme: SnackBarThemeData(

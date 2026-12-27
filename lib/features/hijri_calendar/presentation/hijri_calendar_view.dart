@@ -127,7 +127,7 @@ class _HijriCalendarViewState extends ConsumerState<HijriCalendarView> {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: IslamicPatternPainter(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: Colors.white.withValues(alpha: 0.04),
                       cellSize: 56,
                     ),
                   ),

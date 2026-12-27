@@ -201,9 +201,10 @@ class _TechnicalDetailsSectionState extends State<_TechnicalDetailsSection> {
   }
 }
 
-/// Displays a calm Arabic empty state with an optional follow-up action.
-class WirdEmptyView extends StatelessWidget {
-  const WirdEmptyView({
+/// Unified calm empty-state component for favorites, bookmarks, Tadabbur notes,
+/// downloads, Qada logs, and empty search results.
+class EmptyStateWidget extends StatelessWidget {
+  const EmptyStateWidget({
     super.key,
     required this.title,
     required this.subtitle,
@@ -228,19 +229,21 @@ class WirdEmptyView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: theme.colorScheme.primaryContainer.withValues(
-                  alpha: 0.7,
+                  alpha: 0.55,
                 ),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: theme.colorScheme.primary, size: 32),
+              child: Icon(icon, color: theme.colorScheme.primary, size: 34),
             ),
             const SizedBox(height: 16),
             Text(
               title,
-              style: theme.textTheme.titleMedium,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -251,11 +254,44 @@ class WirdEmptyView extends StatelessWidget {
             ),
             if (onAction != null && actionLabel != null) ...[
               const SizedBox(height: 20),
-              OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
+              FilledButton.tonalIcon(
+                onPressed: onAction,
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: Text(actionLabel!),
+              ),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Displays a calm Arabic empty state with an optional follow-up action.
+class WirdEmptyView extends StatelessWidget {
+  const WirdEmptyView({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return EmptyStateWidget(
+      title: title,
+      subtitle: subtitle,
+      icon: icon,
+      actionLabel: actionLabel,
+      onAction: onAction,
     );
   }
 }

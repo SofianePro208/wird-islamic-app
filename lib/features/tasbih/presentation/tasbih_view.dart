@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/wird_design_tokens.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_haptics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../adhkar/presentation/adhkar_providers.dart';
 import '../domain/tasbih_entities.dart';
@@ -68,10 +69,11 @@ class _TasbihViewState extends ConsumerState<TasbihView> {
     if (!mounted) {
       return;
     }
+    final hapticsEnabled = ref.read(userPreferencesProvider).hapticsEnabled;
     res.when(
       success: (tap) {
         if (tap.reachedTarget) {
-          unawaited(HapticFeedback.heavyImpact());
+          unawaited(WirdHaptics.completionPulse(enabled: hapticsEnabled));
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('أتممت دورة كاملة من «${active.titleAr}»'),
@@ -79,7 +81,7 @@ class _TasbihViewState extends ConsumerState<TasbihView> {
             ),
           );
         } else {
-          unawaited(HapticFeedback.selectionClick());
+          unawaited(WirdHaptics.tasbihTick(enabled: hapticsEnabled));
         }
       },
       failure: (failure) {
@@ -395,7 +397,10 @@ class _TasbihViewState extends ConsumerState<TasbihView> {
                 onTap: () => unawaited(_onTapCount(active)),
                 child: AnimatedScale(
                   scale: _pulse ? 0.94 : 1.0,
-                  duration: const Duration(milliseconds: 110),
+                  duration: WirdDesignTokens.motionDuration(
+                    context,
+                    normal: const Duration(milliseconds: 110),
+                  ),
                   child: SizedBox(
                     width: 224,
                     height: 224,

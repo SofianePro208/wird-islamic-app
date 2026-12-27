@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_design_tokens.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../quran/domain/audio_entities.dart';
+import '../../quran/presentation/quran_mini_player.dart';
 import '../../quran/presentation/tafsir_audio_providers.dart';
 import '../domain/audio_library_entities.dart';
 import 'audio_library_providers.dart';
@@ -151,31 +153,162 @@ class _RecitersTab extends ConsumerWidget {
       query: query,
     );
 
+    final activeFilterCount =
+        (riwayahFilter != ReciterRiwayahFilter.all ? 1 : 0) +
+        (styleFilter != ReciterStyleFilter.all ? 1 : 0) +
+        (favoritesOnly ? 1 : 0);
+    final miniPlayerPad = ref.watch(miniPlayerBottomPaddingProvider);
+
+    Future<void> openFilterSheet() async {
+      await showModalBottomSheet<void>(
+        context: context,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(WirdDesignTokens.sheetRadius),
+          ),
+        ),
+        builder: (sheetCtx) {
+          var tempRiwayah = riwayahFilter;
+          var tempStyle = styleFilter;
+          var tempFav = favoritesOnly;
+          return StatefulBuilder(
+            builder: (context, setSheetState) {
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'تصفية القراء',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () {
+                              setSheetState(() {
+                                tempRiwayah = ReciterRiwayahFilter.all;
+                                tempStyle = ReciterStyleFilter.all;
+                                tempFav = false;
+                              });
+                              onRiwayahChanged(ReciterRiwayahFilter.all);
+                              onStyleChanged(ReciterStyleFilter.all);
+                              onFavoritesToggled(false);
+                            },
+                            child: const Text('إعادة ضبط'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text('الرواية', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final f in ReciterRiwayahFilter.values)
+                            ChoiceChip(
+                              label: Text(f.labelAr),
+                              selected: tempRiwayah == f,
+                              onSelected: (_) {
+                                setSheetState(() => tempRiwayah = f);
+                                onRiwayahChanged(f);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text('الأسلوب', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in ReciterStyleFilter.values)
+                            ChoiceChip(
+                              label: Text(s.labelAr),
+                              selected: tempStyle == s,
+                              onSelected: (_) {
+                                setSheetState(() => tempStyle = s);
+                                onStyleChanged(s);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('المفضلة فقط'),
+                        value: tempFav,
+                        onChanged: (v) {
+                          setSheetState(() => tempFav = v);
+                          onFavoritesToggled(v);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          child: const Text('تطبيق'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    }
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: TextField(
-            controller: searchController,
-            onChanged: onQueryChanged,
-            decoration: InputDecoration(
-              hintText: 'ابحث باسم القارئ أو الرواية أو البلد...',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'مسح البحث',
-                      onPressed: () {
-                        searchController.clear();
-                        onQueryChanged('');
-                      },
-                      icon: const Icon(Icons.clear_rounded),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: searchController,
+                  onChanged: onQueryChanged,
+                  decoration: InputDecoration(
+                    hintText: 'ابحث باسم القارئ أو الرواية أو البلد...',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'مسح البحث',
+                            onPressed: () {
+                              searchController.clear();
+                              onQueryChanged('');
+                            },
+                            icon: const Icon(Icons.clear_rounded),
+                          ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                    isDense: true,
+                  ),
+                ),
               ),
-              isDense: true,
-            ),
+              const SizedBox(width: 8),
+              Badge(
+                isLabelVisible: activeFilterCount > 0,
+                label: Text('$activeFilterCount'),
+                child: IconButton.filledTonal(
+                  tooltip: 'تصفية القراء',
+                  onPressed: () => unawaited(openFilterSheet()),
+                  icon: const Icon(Icons.tune_rounded),
+                ),
+              ),
+            ],
           ),
         ),
         SizedBox(
@@ -229,7 +362,7 @@ class _RecitersTab extends ConsumerWidget {
                       : 'جرّب تغيير البحث أو إزالة بعض الفلاتر.',
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 28 + miniPlayerPad),
                   itemCount: filtered.length,
                   separatorBuilder: (context, index) =>
                       const SizedBox(height: 10),

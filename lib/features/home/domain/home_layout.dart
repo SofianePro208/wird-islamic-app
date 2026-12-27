@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 /// All customizable dashboard cards displayed on [HomeScreen].
 enum HomeCardId {
   ramadanBanner('وضع رمضان والإمساكية', 'يظهر تلقائياً عند تفعيل وضع رمضان'),
+  smartContext(
+    'البطاقة السياقية الذكية',
+    'تتبدل تلقائياً حسب الوقت ويوم الجمعة',
+  ),
   nextPrayer(
     'الصلاة القادمة والعداد',
     'وقت الصلاة القادمة والمدينة والعداد التنازلي',
@@ -56,6 +60,7 @@ final class HomeLayoutConfig {
   static const List<HomeCardId> defaultOrder = <HomeCardId>[
     HomeCardId.ramadanBanner,
     HomeCardId.nextPrayer,
+    HomeCardId.smartContext,
     HomeCardId.dailyHadith,
     HomeCardId.dailyAyah,
     HomeCardId.quickWird,

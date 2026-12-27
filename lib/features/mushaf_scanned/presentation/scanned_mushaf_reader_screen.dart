@@ -14,6 +14,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/shimmer_box.dart';
 import '../../mutashabihat/presentation/mutashabihat_sheet.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/audio_entities.dart';
@@ -1099,20 +1100,26 @@ class _ScannedPageViewState extends ConsumerState<_ScannedPageView> {
 
     return pageAsync.when(
       loading: () => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 10),
-            Text(
-              'جاري تحميل صفحة ${widget.page}...',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: widget.filter == MushafPaperFilter.night
-                    ? const Color(0xFFEDE8DC)
-                    : null,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AspectRatio(
+                aspectRatio: 0.72,
+                child: ShimmerBox(borderRadius: 16),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                'جاري تحميل صفحة ${widget.page}...',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: widget.filter == MushafPaperFilter.night
+                      ? const Color(0xFFEDE8DC)
+                      : null,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       error: (err, _) => Center(

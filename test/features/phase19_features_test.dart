@@ -119,8 +119,8 @@ void main() {
   });
 
   group('Phase 19 Onboarding & version metadata', () {
-    test('appVersion is 3.0.0', () {
-      expect(AppConstants.appVersion, '3.0.0');
+    test('appVersion is 3.1.0', () {
+      expect(AppConstants.appVersion, '3.1.0');
     });
 
     test(
@@ -167,11 +167,11 @@ void main() {
     test('supports reorder, hide/show, malformed recovery, and defaults', () {
       var config = HomeLayoutConfig.defaults();
       expect(config.order.length, HomeCardId.values.length);
-      expect(config.visibleCards.length, 9);
+      expect(config.visibleCards.length, 10);
 
       config = config.toggleVisibility(HomeCardId.dailyAyah, visible: false);
       expect(config.isVisible(HomeCardId.dailyAyah), isFalse);
-      expect(config.visibleCards.length, 8);
+      expect(config.visibleCards.length, 9);
 
       final first = config.order.first;
       config = config.reorder(0, 3);

@@ -42,9 +42,11 @@ import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tadabbur/presentation/tadabbur_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
+import '../../features/universal_search/presentation/universal_search_screen.dart';
 import '../../features/widgets_studio/presentation/widget_studio_screen.dart';
 import '../../features/worship_tracker/presentation/worship_tracker_screen.dart';
 import '../../features/zakat/presentation/zakat_screen.dart';
+import '../theme/wird_design_tokens.dart';
 import 'app_shell.dart';
 
 /// Stable route paths for deep linking and modular navigation.
@@ -92,6 +94,7 @@ abstract final class AppRoutes {
   static const String knowledgeLibrary = '/library';
   static const String onboarding = '/onboarding';
   static const String homeCustomize = '/home/customize';
+  static const String universalSearch = '/search';
 }
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
@@ -180,7 +183,42 @@ GoRouter createAppRouter() {
                     path: 'player',
                     name: 'quranPlayer',
                     parentNavigatorKey: _rootNavigatorKey,
-                    builder: (context, state) => const QuranPlayerScreen(),
+                    pageBuilder: (context, state) {
+                      final reduce = WirdDesignTokens.shouldReduceMotion(
+                        context,
+                      );
+                      return CustomTransitionPage<void>(
+                        key: state.pageKey,
+                        transitionDuration: reduce
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        reverseTransitionDuration: reduce
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        child: const QuranPlayerScreen(),
+                        transitionsBuilder:
+                            (context, animation, secondaryAnimation, child) {
+                              if (reduce) {
+                                return child;
+                              }
+                              final curved = CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOutCubic,
+                                reverseCurve: Curves.easeInCubic,
+                              );
+                              return SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 1),
+                                  end: Offset.zero,
+                                ).animate(curved),
+                                child: FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                              );
+                            },
+                      );
+                    },
                   ),
                   GoRoute(
                     path: 'downloads',
@@ -482,6 +520,14 @@ GoRouter createAppRouter() {
         name: 'homeCustomize',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const HomeCustomizeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.universalSearch,
+        name: 'universalSearch',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => UniversalSearchScreen(
+          initialQuery: state.uri.queryParameters['q'] ?? '',
+        ),
       ),
     ],
   );

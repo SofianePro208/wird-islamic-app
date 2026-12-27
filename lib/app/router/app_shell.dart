@@ -70,7 +70,13 @@ class AppShell extends ConsumerWidget {
           const QuranMiniPlayer(),
           DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: ext.cardBorder)),
+              color: Theme.of(context).colorScheme.surfaceContainerLowest,
+              border: Border(
+                top: BorderSide(
+                  color: ext.cardBorder.withValues(alpha: 0.45),
+                  width: 0.7,
+                ),
+              ),
             ),
             child: NavigationBar(
               selectedIndex: navigationShell.currentIndex,

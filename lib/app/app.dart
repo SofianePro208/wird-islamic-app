@@ -14,6 +14,11 @@ import '../features/widgets_studio/presentation/widget_studio_providers.dart';
 import 'router/app_router.dart';
 import 'theme/wird_theme.dart';
 
+/// Fetches Android 12+ Material You primary accent color (null on older devices).
+final materialYouSeedProvider = FutureProvider<int?>((ref) {
+  return ref.watch(wirdPlatformBridgeProvider).getMaterialYouSeedColor();
+});
+
 /// Root widget configuring full Arabic RTL localization, dynamic UI font
 /// scaling, Light/Dark theming, deep-link routing, and declarative navigation.
 class WirdApp extends ConsumerStatefulWidget {
@@ -112,6 +117,13 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
     final themePalette = ref.watch(
       userPreferencesProvider.select((prefs) => prefs.themePalette),
     );
+    final useDynamicColor = ref.watch(
+      userPreferencesProvider.select((prefs) => prefs.useDynamicColor),
+    );
+    final dynamicSeedArgb = useDynamicColor
+        ? ref.watch(materialYouSeedProvider).asData?.value
+        : null;
+    final dynamicSeed = dynamicSeedArgb == null ? null : Color(dynamicSeedArgb);
     final uiFontScale = ref.watch(
       userPreferencesProvider.select((prefs) => prefs.uiFontScale),
     );
@@ -124,8 +136,8 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
       supportedLocales: const <Locale>[Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: WirdTheme.toFlutterThemeMode(themeModePref),
-      theme: WirdTheme.light(themePalette),
-      darkTheme: WirdTheme.dark(themePalette),
+      theme: WirdTheme.light(themePalette, dynamicSeed),
+      darkTheme: WirdTheme.dark(themePalette, dynamicSeed),
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
         final effectiveScale = (mediaQuery.textScaler.scale(1.0) * uiFontScale)

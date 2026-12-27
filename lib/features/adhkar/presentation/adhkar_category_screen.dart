@@ -9,6 +9,7 @@ import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_haptics.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../senior_mode/domain/arabic_tts_service.dart';
 import '../../senior_mode/presentation/senior_mode_providers.dart';
@@ -115,13 +116,14 @@ class _AdhkarCategoryScreenState extends ConsumerState<AdhkarCategoryScreen> {
     if (!mounted) {
       return;
     }
+    final hapticsEnabled = ref.read(userPreferencesProvider).hapticsEnabled;
     res.when(
       success: (completedNow) {
         if (completedNow) {
-          unawaited(HapticFeedback.mediumImpact());
+          unawaited(WirdHaptics.completionPulse(enabled: hapticsEnabled));
           _scrollToNextIncomplete(item.id, allItems);
         } else {
-          unawaited(HapticFeedback.selectionClick());
+          unawaited(WirdHaptics.tasbihTick(enabled: hapticsEnabled));
         }
       },
       failure: (failure) {

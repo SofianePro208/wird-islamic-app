@@ -434,4 +434,17 @@ final class WirdPlatformBridge {
       // Safe no-op on unsupported platforms or test bindings.
     }
   }
+
+  /// Returns Android 12+ Material You primary accent ARGB color, or `null`
+  /// on Android < 12 or unsupported platforms for graceful theme fallback.
+  Future<int?> getMaterialYouSeedColor() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    try {
+      return await _channel.invokeMethod<int>('getMaterialYouSeedColor');
+    } on Object {
+      return null;
+    }
+  }
 }

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_design_tokens.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
@@ -18,6 +21,7 @@ import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/khatmah_providers.dart';
+import '../../quran/presentation/quran_mini_player.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../ramadan/domain/ramadan_entities.dart';
 import '../../ramadan/presentation/ramadan_providers.dart';
@@ -26,7 +30,10 @@ import '../../worship_tracker/domain/worship_entities.dart';
 import '../../worship_tracker/presentation/worship_providers.dart';
 import '../domain/home_layout.dart';
 import '../domain/quick_wird_helper.dart';
+import '../domain/time_aware_card.dart';
+import '../domain/tools_catalog.dart';
 import 'home_layout_providers.dart';
+import 'recent_tools_provider.dart';
 
 /// Home dashboard displaying the Wird brand hero banner, modular customizable
 /// cards (drag-reordered & toggled), active offline settings, and module links.
@@ -120,6 +127,7 @@ class HomeScreen extends ConsumerWidget {
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: theme.colorScheme.primary,
                         fontWeight: FontWeight.w700,
+                        fontFeatures: WirdDesignTokens.tabularFigures,
                       ),
                     ),
                   ],
@@ -128,58 +136,169 @@ class HomeScreen extends ConsumerWidget {
             ),
           );
 
-        case HomeCardId.nextPrayer:
+        case HomeCardId.smartContext:
+          final smart = TimeAwareSmartCard.resolve(
+            schedule: prayerState.schedule,
+            now: now,
+          );
           return Card(
+            color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.72),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => context.go(AppRoutes.prayerTimes),
+              onTap: () => smart.isTabRoute
+                  ? context.go(smart.route)
+                  : unawaited(context.push(smart.route)),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(WirdDesignTokens.spaceLg),
                 child: Row(
                   children: [
                     Container(
-                      width: 46,
-                      height: 46,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: ext.subtleBadgeSurface,
+                        color: theme.colorScheme.surface.withValues(
+                          alpha: 0.75,
+                        ),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
-                        Icons.access_time_filled_rounded,
+                        smart.icon,
                         color: theme.colorScheme.primary,
-                        size: 24,
+                        size: 22,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            nextInfo.isTomorrow
-                                ? 'الصلاة القادمة (غداً): ${nextInfo.type.labelAr}'
-                                : 'الصلاة القادمة: ${nextInfo.type.labelAr}',
-                            style: theme.textTheme.titleSmall,
+                            smart.tagAr,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${prayerState.settings.location.cityNameAr} • الساعة $nextTime',
+                            smart.titleAr,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            smart.subtitleAr,
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      countdown,
-                      textDirection: TextDirection.ltr,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    FilledButton.tonal(
+                      onPressed: () => smart.isTabRoute
+                          ? context.go(smart.route)
+                          : unawaited(context.push(smart.route)),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                       ),
+                      child: Text(smart.actionLabelAr),
                     ),
                   ],
+                ),
+              ),
+            ),
+          );
+
+        case HomeCardId.nextPrayer:
+          final skyPeriod = DynamicSkyHeader.resolvePeriod(
+            prayerState.schedule,
+            now,
+          );
+          final sky = DynamicSkyHeader.paletteFor(
+            skyPeriod,
+            brightness: theme.brightness,
+          );
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(WirdDesignTokens.cardRadius),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [sky.start, sky.end],
+                ),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => context.go(AppRoutes.prayerTimes),
+                  child: Padding(
+                    padding: const EdgeInsets.all(WirdDesignTokens.spaceLg),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.access_time_filled_rounded,
+                            color: sky.accent,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                skyPeriod.labelAr,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: sky.accent,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                nextInfo.isTomorrow
+                                    ? 'الصلاة القادمة (غداً): ${nextInfo.type.labelAr}'
+                                    : 'الصلاة القادمة: ${nextInfo.type.labelAr}',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: sky.foreground,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${prayerState.settings.location.cityNameAr} • الساعة $nextTime',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: sky.foreground.withValues(alpha: 0.88),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          countdown,
+                          textDirection: TextDirection.ltr,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: sky.foreground,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: WirdDesignTokens.tabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -334,126 +453,110 @@ class HomeScreen extends ConsumerWidget {
           );
 
         case HomeCardId.libraryPortal:
+          final recentIds = ref.watch(recentToolsProvider);
+          final recentEntries = recentIds
+              .map(ToolsCatalog.byId)
+              .whereType<AppToolEntry>()
+              .toList(growable: false);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const WirdSectionHeader(title: 'المكتبة والأدوات الإسلامية'),
-              _ModuleLinkCard(
-                icon: Icons.radio_rounded,
-                title: 'إذاعات القرآن المباشرة',
-                subtitle: 'بث مباشر من مكة والقاهرة والجزائر، والتفسير والرقية والسيرة وإذاعات القراء',
-                badgeLabel: 'مباشر',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.liveRadio),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.health_and_safety_outlined,
-                title: 'الرقية الشرعية الشاملة',
-                subtitle: 'آيات عثمانية وأدعية نبوية صحيحة بعداد تفاعلي + استماع وتحميل محلي لعدة قراء',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.ruqyah),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.mosque_outlined,
-                title: 'دليل العمرة والحج والفقه',
-                subtitle: 'خطوات المناسك والأدعية، عداد أشواط الطواف والسعي (7 أشواط)، وسجود السهو والتلاوة',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.manasik),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.menu_book_outlined,
-                title: 'الأربعون النووية',
-                subtitle: '42 حديثاً كاملاً بالشرح والفوائد، بحث فوري، مفضلة ومشاركة كصورة',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.hadith),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.brightness_7_outlined,
-                title: 'أسماء الله الحسنى',
-                subtitle: '99 اسماً بالتشكيل الصحيح والمعاني والدلالات الإيمانية دون إنترنت',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.asmaAllah),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.calculate_outlined,
-                title: 'حاسبة الزكاة',
-                subtitle: 'النقود والذهب (24/21/18) والفضة وعروض التجارة والديون بالدينار الجزائري وغيره',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.zakat),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.checklist_rounded,
-                title: 'متتبع العبادات اليومي',
-                subtitle: 'متابعة الصلوات الخمس والسنن والأوراد والصيام وسلسلة الالتزام بخصوصية تامة',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.worshipTracker),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.nights_stay_outlined,
-                title: 'وضع رمضان والإمساكية',
-                subtitle: 'عداد الإفطار/الإمساك، إمساكية الشهر Offline، تصدير PDF/صورة، وخطط الختم',
-                badgeLabel: 'موسمي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.ramadan),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.event_repeat_outlined,
-                title: 'متتبع القضاء (الصيام والصلوات)',
-                subtitle: 'متابعة أيام الصيام والصلوات الفائتة مع السبب والسجل وحماية الخصوصية',
-                badgeLabel: 'خاص',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.qada),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.library_music_outlined,
-                title: 'مكتبة القرآن الصوتي MP3',
-                subtitle: '34 قارئاً ومصحفاً (حفص وورش) بصور القراء، قوائم التشغيل، وطابور التحميل',
-                badgeLabel: 'MP3',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.audioLibrary),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.child_care_rounded,
-                title: 'ركن الطفل المسلم',
-                subtitle: 'المصحف المعلّم لجزء عمّ (37 سورة بالتلقين)، النجوم والأوسمة، وأذكار الطفل',
-                badgeLabel: 'للعائلة',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.kidsCorner),
-              ),
-              const SizedBox(height: 10),
-              _ModuleLinkCard(
-                icon: Icons.auto_stories_rounded,
-                title: 'المكتبة المعرفية',
-                subtitle: 'السيرة النبوية المختصرة، قصص الأنبياء، وفقه العبادات (سؤال وجواب) Offline',
-                badgeLabel: 'محلي',
-                isReady: true,
-                onTap: () => context.push(AppRoutes.knowledgeLibrary),
-              ),
+              if (recentEntries.isNotEmpty) ...[
+                Text(
+                  'المُستخدم مؤخراً',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final tool in recentEntries) ...[
+                        ActionChip(
+                          avatar: Icon(tool.icon, size: 17),
+                          label: Text(tool.titleAr),
+                          onPressed: () {
+                            unawaited(
+                              ref
+                                  .read(recentToolsProvider.notifier)
+                                  .recordOpen(tool.id),
+                            );
+                            if (tool.isTabRoute) {
+                              context.go(tool.route);
+                            } else {
+                              unawaited(context.push(tool.route));
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              for (final category in ToolCategory.values) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        category.icon,
+                        size: 18,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          category.labelAr,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final tool in ToolsCatalog.byCategory(category)) ...[
+                  _ModuleLinkCard(
+                    icon: tool.icon,
+                    title: tool.titleAr,
+                    subtitle: tool.subtitleAr,
+                    badgeLabel: tool.badgeLabel,
+                    isReady: true,
+                    onTap: () {
+                      unawaited(
+                        ref
+                            .read(recentToolsProvider.notifier)
+                            .recordOpen(tool.id),
+                      );
+                      if (tool.isTabRoute) {
+                        context.go(tool.route);
+                      } else {
+                        unawaited(context.push(tool.route));
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 8),
+              ],
             ],
           );
       }
     }
 
+    final extraBottom = ref.watch(miniPlayerBottomPaddingProvider);
+
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 28 + extraBottom),
           children: [
             _HeroBanner(
               quranFontScale: prefs.quranFontScale,
@@ -461,7 +564,45 @@ class HomeScreen extends ConsumerWidget {
               hijriLabel: hijriLabel,
               ext: ext,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
+            Material(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => unawaited(context.push(AppRoutes.universalSearch)),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: ext.cardBorder.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'ابحث في الأدوات، القرآن، الحديث، الأذكار، والقراء...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton.icon(
@@ -597,7 +738,7 @@ class _HeroBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(WirdDesignTokens.heroRadius),
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -611,7 +752,9 @@ class _HeroBanner extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: IslamicPatternPainter(
-                  color: Colors.white.withValues(alpha: 0.065),
+                  color: Colors.white.withValues(
+                    alpha: WirdDesignTokens.heroPatternOpacity,
+                  ),
                   cellSize: 64,
                 ),
               ),

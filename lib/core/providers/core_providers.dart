@@ -104,6 +104,14 @@ final class UserPreferencesNotifier extends Notifier<UserPreferences> {
     return _commit(state.copyWith(useArabicDigits: enabled));
   }
 
+  Future<Failure?> setUseDynamicColor({required bool enabled}) {
+    return _commit(state.copyWith(useDynamicColor: enabled));
+  }
+
+  Future<Failure?> setHapticsEnabled({required bool enabled}) {
+    return _commit(state.copyWith(hapticsEnabled: enabled));
+  }
+
   Future<Failure?> saveLastQuranPosition({
     required int page,
     required int surah,

@@ -8,6 +8,7 @@ import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/widgets/shimmer_box.dart';
 import '../../../core/widgets/state_views.dart';
 import '../domain/library_entities.dart';
 import 'library_providers.dart';
@@ -101,7 +102,7 @@ class _KnowledgeLibraryScreenState
           ),
         ),
         body: asyncData.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const ShimmerListSkeleton(itemCount: 6),
           error: (err, _) => WirdErrorView(
             message: 'تعذّر تحميل بيانات المكتبة المعرفية محلياً.',
             onAction: () => ref.invalidate(knowledgeLibraryDataProvider),

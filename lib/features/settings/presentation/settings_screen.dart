@@ -238,7 +238,53 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.color_lens_outlined,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text(
+                      'ألوان الجهاز الديناميكية (Material You)',
+                    ),
+                    subtitle: const Text(
+                      'يتكيّف تلقائياً مع خلفية Android 12+ ويعود للثيم المختار على الأجهزة الأقدم',
+                    ),
+                    value: prefs.useDynamicColor,
+                    onChanged: (enabled) async {
+                      final failure = await notifier.setUseDynamicColor(
+                        enabled: enabled,
+                      );
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Icon(
+                      Icons.vibration_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('الاهتزاز اللمسي السياقي'),
+                    subtitle: const Text(
+                      'نقرة خفيفة للتسبيح ونبضة تأكيد للإتمام ومطابقة القبلة',
+                    ),
+                    value: prefs.hapticsEnabled,
+                    onChanged: (enabled) async {
+                      final failure = await notifier.setHapticsEnabled(
+                        enabled: enabled,
+                      );
+                      if (context.mounted) {
+                        _showFailureIfAny(context, failure);
+                      }
+                    },
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
                     child: Divider(),
                   ),
                   _ScaleHeader(label: 'حجم خط الواجهة', value: '$uiScaleText%'),

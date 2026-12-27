@@ -129,6 +129,8 @@ final class UserPreferences {
     this.lastQuranPage = 1,
     this.lastQuranSurah = 1,
     this.lastQuranAyah = 1,
+    this.useDynamicColor = false,
+    this.hapticsEnabled = true,
   });
 
   final ThemeModePreference themeMode;
@@ -143,6 +145,8 @@ final class UserPreferences {
   final int lastQuranPage;
   final int lastQuranSurah;
   final int lastQuranAyah;
+  final bool useDynamicColor;
+  final bool hapticsEnabled;
 
   UserPreferences copyWith({
     ThemeModePreference? themeMode,
@@ -157,6 +161,8 @@ final class UserPreferences {
     int? lastQuranPage,
     int? lastQuranSurah,
     int? lastQuranAyah,
+    bool? useDynamicColor,
+    bool? hapticsEnabled,
   }) {
     return UserPreferences(
       themeMode: themeMode ?? this.themeMode,
@@ -180,6 +186,8 @@ final class UserPreferences {
       lastQuranPage: (lastQuranPage ?? this.lastQuranPage).clamp(1, 604),
       lastQuranSurah: (lastQuranSurah ?? this.lastQuranSurah).clamp(1, 114),
       lastQuranAyah: (lastQuranAyah ?? this.lastQuranAyah).clamp(1, 286),
+      useDynamicColor: useDynamicColor ?? this.useDynamicColor,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
     );
   }
 
@@ -198,7 +206,9 @@ final class UserPreferences {
           other.useArabicDigits == useArabicDigits &&
           other.lastQuranPage == lastQuranPage &&
           other.lastQuranSurah == lastQuranSurah &&
-          other.lastQuranAyah == lastQuranAyah;
+          other.lastQuranAyah == lastQuranAyah &&
+          other.useDynamicColor == useDynamicColor &&
+          other.hapticsEnabled == hapticsEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -214,5 +224,7 @@ final class UserPreferences {
     lastQuranPage,
     lastQuranSurah,
     lastQuranAyah,
+    useDynamicColor,
+    hapticsEnabled,
   );
 }

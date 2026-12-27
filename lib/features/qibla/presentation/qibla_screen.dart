@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_haptics.dart';
 import '../../prayer_times/presentation/city_picker_sheet.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../domain/qibla_entities.dart';
@@ -107,7 +107,8 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen>
       next,
     ) {
       if (previous != null && next > previous) {
-        unawaited(HapticFeedback.lightImpact());
+        final hapticsEnabled = ref.read(userPreferencesProvider).hapticsEnabled;
+        unawaited(WirdHaptics.qiblaAligned(enabled: hapticsEnabled));
       }
     });
 

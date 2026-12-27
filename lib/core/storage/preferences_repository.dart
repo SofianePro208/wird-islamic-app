@@ -31,6 +31,8 @@ final class SharedPreferencesRepository implements PreferencesRepository {
   static const _kLastQuranPage = 'pref_last_quran_page';
   static const _kLastQuranSurah = 'pref_last_quran_surah';
   static const _kLastQuranAyah = 'pref_last_quran_ayah';
+  static const _kUseDynamicColor = 'pref_use_dynamic_color';
+  static const _kHapticsEnabled = 'pref_haptics_enabled';
 
   @override
   UserPreferences load() {
@@ -68,6 +70,8 @@ final class SharedPreferencesRepository implements PreferencesRepository {
       lastQuranPage: (_prefs.getInt(_kLastQuranPage) ?? 1).clamp(1, 604),
       lastQuranSurah: (_prefs.getInt(_kLastQuranSurah) ?? 1).clamp(1, 114),
       lastQuranAyah: (_prefs.getInt(_kLastQuranAyah) ?? 1).clamp(1, 286),
+      useDynamicColor: _prefs.getBool(_kUseDynamicColor) ?? false,
+      hapticsEnabled: _prefs.getBool(_kHapticsEnabled) ?? true,
     );
   }
 
@@ -89,6 +93,8 @@ final class SharedPreferencesRepository implements PreferencesRepository {
       await _prefs.setInt(_kLastQuranPage, preferences.lastQuranPage);
       await _prefs.setInt(_kLastQuranSurah, preferences.lastQuranSurah);
       await _prefs.setInt(_kLastQuranAyah, preferences.lastQuranAyah);
+      await _prefs.setBool(_kUseDynamicColor, preferences.useDynamicColor);
+      await _prefs.setBool(_kHapticsEnabled, preferences.hapticsEnabled);
       return Success<UserPreferences>(preferences);
     } on Object catch (error) {
       return Err<UserPreferences>(

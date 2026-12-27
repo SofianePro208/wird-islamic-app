@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_design_tokens.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/providers/core_providers.dart';
@@ -14,6 +15,7 @@ import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
+import '../../quran/presentation/quran_mini_player.dart';
 import '../../traveler/domain/traveler_entities.dart';
 import '../../traveler/presentation/traveler_card.dart';
 import '../../traveler/presentation/traveler_providers.dart';
@@ -33,6 +35,8 @@ class PrayerTimesScreen extends ConsumerStatefulWidget {
 
 class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
     with WidgetsBindingObserver {
+  int _dayOffset = 0;
+
   @override
   void initState() {
     super.initState();
@@ -133,15 +137,42 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       }
     });
 
-    final schedule = state.schedule;
-    final nextInfo = schedule.nextPrayer(now);
+    final todaySchedule = state.schedule;
+    final displayDate = DateTime(
+      todaySchedule.date.year,
+      todaySchedule.date.month,
+      todaySchedule.date.day + _dayOffset,
+    );
+    final schedule = _dayOffset == 0
+        ? todaySchedule
+        : ref
+              .read(prayerCalculatorProvider)
+              .calculateDay(
+                date: displayDate,
+                location: state.settings.location,
+                method: prefs.calculationMethod,
+                madhab: prefs.madhab,
+                offsets: state.settings.offsets,
+              );
+    final nextInfo = todaySchedule.nextPrayer(now);
+    final skyPeriod = DynamicSkyHeader.resolvePeriod(todaySchedule, now);
+    final skyPalette = DynamicSkyHeader.paletteFor(
+      skyPeriod,
+      brightness: theme.brightness,
+    );
     final useArabicDigits = prefs.useArabicDigits;
     final rawDateLabel = DateFormat(
       'EEEE d MMMM yyyy',
       'ar',
     ).format(schedule.date);
+    final hijriInfo = _dayOffset == 0
+        ? ref.watch(todayHijriProvider)
+        : HijriCalendarService.toHijriWithOffset(
+            displayDate,
+            offsetDays: prefs.hijriOffsetDays,
+          );
     final hijriLabel = HijriCalendarService.formatHijriDate(
-      ref.watch(todayHijriProvider),
+      hijriInfo,
       useArabicDigits: useArabicDigits,
     );
     final dateLabel =
@@ -151,6 +182,7 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       state.scheduledCount,
       useArabicDigits: useArabicDigits,
     );
+    final miniPlayerPad = ref.watch(miniPlayerBottomPaddingProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -195,158 +227,175 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: [
-          _NextPrayerHeroCard(
-            location: state.settings.location,
-            dateLabel: dateLabel,
-            nextInfo: nextInfo,
-            useArabicDigits: useArabicDigits,
-            isLocating: state.isLocating,
-            ext: ext,
-          ),
-          const SizedBox(height: 14),
-          _QuickActionBar(
-            isLocating: state.isLocating,
-            onDetectGps: _detectGps,
-            onPickCity: _selectManualCity,
-            onOpenMonthly: () => context.push(AppRoutes.prayerMonthly),
-            onOpenSettings: () => context.push(AppRoutes.prayerSettings),
-          ),
-          if (state.locationFailure != null) ...[
-            const SizedBox(height: 14),
-            _LocationRecoveryBanner(
-              failure: state.locationFailure!,
-              onPickCity: _selectManualCity,
-              onRetry: _detectGps,
-              onOpenSettings: () {
-                final notifier = ref.read(prayerTimesProvider.notifier);
-                if (state.locationFailure!.code ==
-                    'location_service_disabled') {
-                  unawaited(notifier.openDeviceLocationServices());
-                } else {
-                  unawaited(notifier.openAppLocationSettings());
-                }
-              },
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: (details) {
+          final vx = details.primaryVelocity ?? 0;
+          if (vx.abs() < 280) {
+            return;
+          }
+          // RTL Arabic: swipe right moves to earlier day; swipe left moves to next day.
+          final delta = vx > 0 ? -1 : 1;
+          setState(() {
+            _dayOffset = (_dayOffset + delta).clamp(-30, 30);
+          });
+        },
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + miniPlayerPad),
+          children: [
+            _NextPrayerHeroCard(
+              location: state.settings.location,
+              dateLabel: dateLabel,
+              nextInfo: nextInfo,
+              useArabicDigits: useArabicDigits,
+              isLocating: state.isLocating,
+              skyPalette: skyPalette,
+              dayOffset: _dayOffset,
+              onResetToday: () => setState(() => _dayOffset = 0),
             ),
-          ] else if (state.settings.location.source ==
-              LocationSourceType.defaultFallback) ...[
-            const SizedBox(height: 12),
-            _DefaultCityHintBanner(
+            const SizedBox(height: 14),
+            _QuickActionBar(
+              isLocating: state.isLocating,
               onDetectGps: _detectGps,
               onPickCity: _selectManualCity,
+              onOpenMonthly: () => context.push(AppRoutes.prayerMonthly),
+              onOpenSettings: () => context.push(AppRoutes.prayerSettings),
             ),
-          ],
-          if (state.notificationStatus != null &&
-              state.settings.notificationsEnabled &&
-              !state.notificationStatus!.notificationsGranted) ...[
-            const SizedBox(height: 12),
-            _NotificationPermissionBanner(
-              onEnable: () async {
-                final failure = await ref
-                    .read(prayerTimesProvider.notifier)
-                    .requestNotificationPermissions();
-                if (!context.mounted) {
-                  return;
-                }
-                if (failure != null) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(failure.message)));
-                }
-              },
+            if (state.locationFailure != null) ...[
+              const SizedBox(height: 14),
+              _LocationRecoveryBanner(
+                failure: state.locationFailure!,
+                onPickCity: _selectManualCity,
+                onRetry: _detectGps,
+                onOpenSettings: () {
+                  final notifier = ref.read(prayerTimesProvider.notifier);
+                  if (state.locationFailure!.code ==
+                      'location_service_disabled') {
+                    unawaited(notifier.openDeviceLocationServices());
+                  } else {
+                    unawaited(notifier.openAppLocationSettings());
+                  }
+                },
+              ),
+            ] else if (state.settings.location.source ==
+                LocationSourceType.defaultFallback) ...[
+              const SizedBox(height: 12),
+              _DefaultCityHintBanner(
+                onDetectGps: _detectGps,
+                onPickCity: _selectManualCity,
+              ),
+            ],
+            if (state.notificationStatus != null &&
+                state.settings.notificationsEnabled &&
+                !state.notificationStatus!.notificationsGranted) ...[
+              const SizedBox(height: 12),
+              _NotificationPermissionBanner(
+                onEnable: () async {
+                  final failure = await ref
+                      .read(prayerTimesProvider.notifier)
+                      .requestNotificationPermissions();
+                  if (!context.mounted) {
+                    return;
+                  }
+                  if (failure != null) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(failure.message)));
+                  }
+                },
+              ),
+            ],
+            const SizedBox(height: 20),
+            WirdSectionHeader(
+              title: 'جدول اليوم',
+              trailing: state.settings.offsets.hasAnyOffset
+                  ? Text(
+                      'تعديل يدوي فعّال',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: ext.goldAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : null,
             ),
-          ],
-          const SizedBox(height: 20),
-          WirdSectionHeader(
-            title: 'جدول اليوم',
-            trailing: state.settings.offsets.hasAnyOffset
-                ? Text(
-                    'تعديل يدوي فعّال',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ext.goldAccent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  )
-                : null,
-          ),
-          Card(
-            child: Column(
-              children: [
-                for (var i = 0; i < PrayerType.values.length; i++) ...[
-                  _PrayerTimeRow(
-                    prayer: PrayerType.values[i],
-                    time: schedule.timeOf(PrayerType.values[i]),
-                    offsetMinutes: state.settings.offsets.forPrayer(
-                      PrayerType.values[i],
-                    ),
-                    mode: state.settings.modeFor(PrayerType.values[i]),
-                    notificationsMasterOn: state.settings.notificationsEnabled,
-                    isNext:
-                        !nextInfo.isTomorrow &&
-                        nextInfo.type == PrayerType.values[i],
-                    isPassed: schedule.hasPassed(PrayerType.values[i], now),
-                    useArabicDigits: useArabicDigits,
-                    travelerMode: travelerMode,
-                    onCycleMode: () => _cyclePrayerMode(PrayerType.values[i]),
-                  ),
-                  if (i < PrayerType.values.length - 1) const Divider(),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          const WirdSectionHeader(title: 'أوقات إيمانية إضافية'),
-          _ExtraTimesCard(
-            extraTimes: ref
-                .read(prayerCalculatorProvider)
-                .calculateExtraTimes(schedule),
-            useArabicDigits: useArabicDigits,
-            ext: ext,
-          ),
-          const SizedBox(height: 16),
-          TravelerModeCard(
-            enabled: travelerMode,
-            isLocating: state.isLocating,
-            onToggle: (enabled) => unawaited(
-              ref
-                  .read(travelerModeProvider.notifier)
-                  .setEnabled(enabled: enabled),
-            ),
-            onRefreshGpsAndQibla: _detectGps,
-            onOpenQibla: () => context.push(AppRoutes.qibla),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
+            Card(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    prefs.calculationMethod.labelAr,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'المذهب: ${prefs.madhab.labelAr}'
-                    ' • التنبيهات المجدولة (7 أيام): '
-                    '${state.settings.notificationsEnabled || state.settings.smartReminders.hasAnyEnabled ? scheduledText : 'متوقفة'}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'صوت الأذان: ${state.settings.adhanSound.labelAr}'
-                    '${state.settings.iqamahEnabled ? ' • الإقامة بعد ${ArabicNormalizer.formatNumber(state.settings.iqamahDelayMinutes, useArabicDigits: useArabicDigits)} د' : ''}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  for (var i = 0; i < PrayerType.values.length; i++) ...[
+                    _PrayerTimeRow(
+                      prayer: PrayerType.values[i],
+                      time: schedule.timeOf(PrayerType.values[i]),
+                      offsetMinutes: state.settings.offsets.forPrayer(
+                        PrayerType.values[i],
+                      ),
+                      mode: state.settings.modeFor(PrayerType.values[i]),
+                      notificationsMasterOn:
+                          state.settings.notificationsEnabled,
+                      isNext:
+                          !nextInfo.isTomorrow &&
+                          nextInfo.type == PrayerType.values[i],
+                      isPassed: schedule.hasPassed(PrayerType.values[i], now),
+                      useArabicDigits: useArabicDigits,
+                      travelerMode: travelerMode,
+                      onCycleMode: () => _cyclePrayerMode(PrayerType.values[i]),
                     ),
-                  ),
+                    if (i < PrayerType.values.length - 1) const Divider(),
+                  ],
                 ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 20),
+            const WirdSectionHeader(title: 'أوقات إيمانية إضافية'),
+            _ExtraTimesCard(
+              extraTimes: ref
+                  .read(prayerCalculatorProvider)
+                  .calculateExtraTimes(schedule),
+              useArabicDigits: useArabicDigits,
+              ext: ext,
+            ),
+            const SizedBox(height: 16),
+            TravelerModeCard(
+              enabled: travelerMode,
+              isLocating: state.isLocating,
+              onToggle: (enabled) => unawaited(
+                ref
+                    .read(travelerModeProvider.notifier)
+                    .setEnabled(enabled: enabled),
+              ),
+              onRefreshGpsAndQibla: _detectGps,
+              onOpenQibla: () => context.push(AppRoutes.qibla),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      prefs.calculationMethod.labelAr,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'المذهب: ${prefs.madhab.labelAr}'
+                      ' • التنبيهات المجدولة (7 أيام): '
+                      '${state.settings.notificationsEnabled || state.settings.smartReminders.hasAnyEnabled ? scheduledText : 'متوقفة'}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'صوت الأذان: ${state.settings.adhanSound.labelAr}'
+                      '${state.settings.iqamahEnabled ? ' • الإقامة بعد ${ArabicNormalizer.formatNumber(state.settings.iqamahDelayMinutes, useArabicDigits: useArabicDigits)} د' : ''}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -485,7 +534,9 @@ class _NextPrayerHeroCard extends StatelessWidget {
     required this.nextInfo,
     required this.useArabicDigits,
     required this.isLocating,
-    required this.ext,
+    required this.skyPalette,
+    required this.dayOffset,
+    required this.onResetToday,
   });
 
   final PrayerLocation location;
@@ -493,7 +544,9 @@ class _NextPrayerHeroCard extends StatelessWidget {
   final NextPrayerInfo nextInfo;
   final bool useArabicDigits;
   final bool isLocating;
-  final WirdThemeColors ext;
+  final DynamicSkyPalette skyPalette;
+  final int dayOffset;
+  final VoidCallback onResetToday;
 
   @override
   Widget build(BuildContext context) {
@@ -507,14 +560,28 @@ class _NextPrayerHeroCard extends StatelessWidget {
       useArabicDigits: useArabicDigits,
     );
 
+    final dayHint = switch (dayOffset) {
+      0 => null,
+      1 => 'غداً',
+      -1 => 'أمس',
+      > 1 =>
+        'بعد ${ArabicNormalizer.formatNumber(dayOffset, useArabicDigits: useArabicDigits)} أيام',
+      _ =>
+        'قبل ${ArabicNormalizer.formatNumber(dayOffset.abs(), useArabicDigits: useArabicDigits)} أيام',
+    };
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: DecoratedBox(
+      borderRadius: BorderRadius.circular(WirdDesignTokens.heroRadius),
+      child: AnimatedContainer(
+        duration: WirdDesignTokens.motionDuration(
+          context,
+          normal: const Duration(milliseconds: 450),
+        ),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: AlignmentDirectional.topStart,
             end: AlignmentDirectional.bottomEnd,
-            colors: [ext.heroGradientStart, ext.heroGradientEnd],
+            colors: [skyPalette.start, skyPalette.end],
           ),
         ),
         child: Stack(
@@ -522,7 +589,9 @@ class _NextPrayerHeroCard extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: IslamicPatternPainter(
-                  color: Colors.white.withValues(alpha: 0.06),
+                  color: Colors.white.withValues(
+                    alpha: WirdDesignTokens.heroPatternOpacity,
+                  ),
                   cellSize: 60,
                 ),
               ),
@@ -537,7 +606,7 @@ class _NextPrayerHeroCard extends StatelessWidget {
                       Icon(
                         Icons.location_on_rounded,
                         size: 16,
-                        color: ext.goldAccent,
+                        color: skyPalette.accent,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -546,7 +615,7 @@ class _NextPrayerHeroCard extends StatelessWidget {
                               ? '${location.cityNameAr}، ${location.countryAr}'
                               : location.cityNameAr,
                           style: theme.textTheme.titleSmall?.copyWith(
-                            color: Colors.white,
+                            color: skyPalette.foreground,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -567,19 +636,74 @@ class _NextPrayerHeroCard extends StatelessWidget {
                               ? 'جاري التحديد...'
                               : location.source.labelAr,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
+                            color: skyPalette.foreground,
                           ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    dateLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          dateLabel,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: skyPalette.foreground.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        skyPalette.period.labelAr,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: skyPalette.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (dayHint != null) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: onResetToday,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.today_rounded,
+                                size: 14,
+                                color: skyPalette.accent,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'عرض مواقيت $dayHint • اضغط للعودة لليوم',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: skyPalette.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   Center(
                     child: Column(
@@ -589,7 +713,7 @@ class _NextPrayerHeroCard extends StatelessWidget {
                               ? 'الصلاة القادمة (غداً): ${nextInfo.type.labelAr}'
                               : 'الصلاة القادمة: ${nextInfo.type.labelAr}',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: ext.goldAccent,
+                            color: skyPalette.accent,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -598,8 +722,8 @@ class _NextPrayerHeroCard extends StatelessWidget {
                           countdownText,
                           textDirection: TextDirection.ltr,
                           style: theme.textTheme.displaySmall?.copyWith(
-                            color: Colors.white,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: skyPalette.foreground,
+                            fontFeatures: WirdDesignTokens.tabularFigures,
                             letterSpacing: 1.4,
                           ),
                         ),
@@ -607,7 +731,8 @@ class _NextPrayerHeroCard extends StatelessWidget {
                         Text(
                           'الساعة $timeText',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.9),
+                            color: skyPalette.foreground.withValues(alpha: 0.9),
+                            fontFeatures: WirdDesignTokens.tabularFigures,
                           ),
                         ),
                       ],

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../app/theme/wird_design_tokens.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
@@ -270,7 +271,9 @@ class _CreateKhatmahViewState extends ConsumerState<_CreateKhatmahView> {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: IslamicPatternPainter(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: Colors.white.withValues(
+                        alpha: WirdDesignTokens.heroPatternOpacity,
+                      ),
                       cellSize: 56,
                     ),
                   ),
@@ -530,7 +533,9 @@ class _ActiveKhatmahView extends ConsumerWidget {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: IslamicPatternPainter(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: Colors.white.withValues(
+                        alpha: WirdDesignTokens.heroPatternOpacity,
+                      ),
                       cellSize: 56,
                     ),
                   ),
@@ -549,6 +554,7 @@ class _ActiveKhatmahView extends ConsumerWidget {
                             '${fmt(percent)}%',
                             style: theme.textTheme.displaySmall?.copyWith(
                               color: Colors.white,
+                              fontFeatures: WirdDesignTokens.tabularFigures,
                             ),
                           ),
                           Container(

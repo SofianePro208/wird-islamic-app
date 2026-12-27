@@ -333,6 +333,19 @@ class MainActivity : AudioServiceFragmentActivity() {
                     result.success(null)
                 }
 
+                "getMaterialYouSeedColor" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        try {
+                            val colorInt = getColor(android.R.color.system_accent1_600)
+                            result.success(colorInt)
+                        } catch (_: Exception) {
+                            result.success(null)
+                        }
+                    } else {
+                        result.success(null)
+                    }
+                }
+
                 else -> result.notImplemented()
             }
         }
