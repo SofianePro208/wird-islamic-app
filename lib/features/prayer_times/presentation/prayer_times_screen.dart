@@ -21,6 +21,7 @@ import '../../traveler/presentation/traveler_card.dart';
 import '../../traveler/presentation/traveler_providers.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
+import 'adhan_diagnostics_screen.dart';
 import 'city_picker_sheet.dart';
 import 'prayer_providers.dart';
 
@@ -312,6 +313,44 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
                     ScaffoldMessenger.of(context)
                         .showSnackBar(SnackBar(content: Text(failure.message)));
                   }
+                },
+              ),
+            ] else if (state.settings.notificationsEnabled) ...[
+              Consumer(
+                builder: (context, ref, _) {
+                  final diag = ref
+                      .watch(adhanDiagnosticsProvider)
+                      .asData
+                      ?.value;
+                  if (diag == null || !diag.hasCriticalMissing) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Card(
+                      color: theme.colorScheme.secondaryContainer,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.health_and_safety_outlined,
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                        title: Text(
+                          'حسّن موثوقية الأذان في الخلفية',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'توجد صلاحية بطارية أو منبه دقيق تحتاج ضبطاً.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => context.push(AppRoutes.adhanDiagnostics),
+                      ),
+                    ),
+                  );
                 },
               ),
             ],

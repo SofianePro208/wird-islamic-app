@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,28 +12,47 @@ import '../../../core/errors/result.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/ruqyah_entities.dart';
 
+List<RuqyahItem> _parseRuqyahJson(String raw) {
+  final decoded = jsonDecode(raw) as Map<String, dynamic>;
+  return List<RuqyahItem>.unmodifiable(
+    (decoded['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(RuqyahItem.fromJson),
+  );
+}
+
 /// Loads offline Ruqyah Shariah text/supplications from bundled JSON and
 /// manages atomic offline MP3 downloads (`*.part` -> `*.mp3`) for audio Ruqyah.
 final class RuqyahRepository {
   RuqyahRepository({
     required this._dioClient,
     Future<Directory> Function()? baseDirectoryProvider,
+    AssetBundle? bundle,
   }) : _baseDirectoryProvider =
-           baseDirectoryProvider ?? getApplicationDocumentsDirectory;
+           baseDirectoryProvider ?? getApplicationDocumentsDirectory,
+       _bundle = bundle ?? rootBundle;
 
   static const String assetPath = 'assets/data/ruqyah_shariah.json';
 
   final DioClient _dioClient;
   final Future<Directory> Function() _baseDirectoryProvider;
+  final AssetBundle _bundle;
+  List<RuqyahItem>? _itemsCache;
+  Future<List<RuqyahItem>>? _itemsInFlight;
 
   Future<List<RuqyahItem>> loadItems() async {
-    final raw = await rootBundle.loadString(assetPath);
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final list = (decoded['items'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(RuqyahItem.fromJson)
-        .toList(growable: false);
-    return list;
+    final existing = _itemsCache;
+    if (existing != null) {
+      return existing;
+    }
+    return _itemsInFlight ??= _bundle
+        .loadString(assetPath)
+        .then((raw) => compute(_parseRuqyahJson, raw))
+        .then((parsed) {
+          _itemsCache = parsed;
+          return parsed;
+        })
+        .whenComplete(() => _itemsInFlight = null);
   }
 
   Future<Directory> _rootDir() async {

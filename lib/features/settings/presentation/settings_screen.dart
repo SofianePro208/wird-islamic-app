@@ -400,6 +400,19 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => context.push(AppRoutes.prayerSettings),
                 ),
                 const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.health_and_safety_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('تشخيص وضمان عمل الأذان في الخلفية'),
+                  subtitle: const Text(
+                    'تحسين البطارية، المنبهات الدقيقة، وإرشادات الشركة المصنّعة',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.adhanDiagnostics),
+                ),
+                const Divider(),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -735,6 +748,19 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.backup),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.shield_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('المصادر والخصوصية'),
+                  subtitle: const Text(
+                    'صفر إعلانات، صفر تتبع، ومصادر المحتوى المعتمدة',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.sourcesPrivacy),
                 ),
                 const Divider(),
                 ListTile(

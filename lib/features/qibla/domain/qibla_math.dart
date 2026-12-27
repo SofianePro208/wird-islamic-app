@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:adhan_dart/adhan_dart.dart';
-import 'package:true_compass/true_compass.dart' show MagneticDeclination;
 
 import 'qibla_entities.dart';
 
@@ -54,12 +53,17 @@ abstract final class QiblaMath {
     return _earthRadiusKm * c;
   }
 
-  /// Calculates full Qibla bearing, distance to the Kaaba, and local NOAA
-  /// WMM2025 magnetic declination entirely offline.
+  /// Calculates full Qibla bearing and distance to the Kaaba offline.
+  ///
+  /// On Android runtime, live magnetic declination and expected Earth field
+  /// intensity (µT) are supplied by native `android.hardware.GeomagneticField`.
   static QiblaInfo calculate({
     required double latitude,
     required double longitude,
     DateTime? date,
+    double declinationDegrees = 0.0,
+    double expectedFieldUt = 45.0,
+    bool isDeclinationModelValid = true,
   }) {
     final safeLat = latitude.clamp(-89.9999, 89.9999);
     final safeLng = longitude.clamp(-180.0, 180.0);
@@ -70,20 +74,19 @@ abstract final class QiblaMath {
       toLatitude: Qibla.makkah.latitude,
       toLongitude: Qibla.makkah.longitude,
     );
-    final field = MagneticDeclination.field(
-      latitude: safeLat,
-      longitude: safeLng,
-      date: date ?? DateTime.now().toUtc(),
-    );
 
     return QiblaInfo(
       latitude: safeLat,
       longitude: safeLng,
       bearingTrueDegrees: bearing,
       distanceKm: distance,
-      declinationDegrees: field.declination,
-      expectedFieldUt: field.totalIntensity / 1000.0,
-      isDeclinationModelValid: field.isWithinValidity,
+      declinationDegrees: declinationDegrees.isFinite
+          ? declinationDegrees
+          : 0.0,
+      expectedFieldUt: (expectedFieldUt.isFinite && expectedFieldUt > 0)
+          ? expectedFieldUt
+          : 45.0,
+      isDeclinationModelValid: isDeclinationModelValid,
     );
   }
 

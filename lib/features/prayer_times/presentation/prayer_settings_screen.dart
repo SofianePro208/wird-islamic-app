@@ -340,6 +340,19 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                   ),
                 ),
                 const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.health_and_safety_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('تشخيص وضمان عمل الأذان في الخلفية'),
+                  subtitle: const Text(
+                    'فحص البطارية والمنبهات الدقيقة، إرشادات هاتفك، واختبار 5 ثوانٍ.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.adhanDiagnostics),
+                ),
+                const Divider(),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(

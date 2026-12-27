@@ -4,14 +4,21 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
+import android.view.Surface
 import android.view.WindowManager
 import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 
 class MainActivity : AudioServiceFragmentActivity() {
     private var platformChannel: MethodChannel? = null
+    private var compassChannel: EventChannel? = null
+    private var compassControlChannel: MethodChannel? = null
+    private var compassHandler: NativeCompassStreamHandler? = null
     private var pendingRoute: String? = null
     private var previewPlayer: MediaPlayer? = null
     private var pendingSaveContent: String? = null
@@ -28,6 +35,48 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         pendingRoute = intent?.getStringExtra(WirdWidgetStore.EXTRA_ROUTE)
+
+        val weakActivity = WeakReference(this)
+        val nativeCompass = NativeCompassStreamHandler(applicationContext) {
+            val activity = weakActivity.get() ?: return@NativeCompassStreamHandler Surface.ROTATION_0
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    activity.display?.rotation ?: Surface.ROTATION_0
+                } else {
+                    @Suppress("DEPRECATION")
+                    activity.windowManager.defaultDisplay?.rotation ?: Surface.ROTATION_0
+                }
+            } catch (_: Exception) {
+                Surface.ROTATION_0
+            }
+        }
+        compassHandler = nativeCompass
+        compassChannel = EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.wird.wird/compass",
+        ).also { it.setStreamHandler(nativeCompass) }
+        compassControlChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.wird.wird/compass_control",
+        ).also { ctrl ->
+            ctrl.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "checkAvailability" -> result.success(nativeCompass.checkAvailability())
+                    "setLocation" -> {
+                        val lat = call.argument<Double>("latitude") ?: 36.7538
+                        val lng = call.argument<Double>("longitude") ?: 3.0588
+                        nativeCompass.setLocation(lat, lng)
+                        result.success(null)
+                    }
+                    "getDeclination" -> {
+                        val lat = call.argument<Double>("latitude") ?: 36.7538
+                        val lng = call.argument<Double>("longitude") ?: 3.0588
+                        result.success(nativeCompass.getGeomagneticInfo(lat, lng))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
 
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.wird.wird/platform")
         platformChannel = channel
@@ -346,6 +395,26 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
                 }
 
+                "getAdhanDiagnostics" -> {
+                    result.success(AdhanDiagnosticsManager.getDiagnostics(applicationContext))
+                }
+
+                "openBatteryOptimizationSettings" -> {
+                    result.success(AdhanDiagnosticsManager.openBatteryOptimizationSettings(this))
+                }
+
+                "openExactAlarmSettings" -> {
+                    result.success(AdhanDiagnosticsManager.openExactAlarmSettings(this))
+                }
+
+                "openNotificationSettings" -> {
+                    result.success(AdhanDiagnosticsManager.openNotificationSettings(this))
+                }
+
+                "openAppDetailsSettings" -> {
+                    result.success(AdhanDiagnosticsManager.openAppDetailsSettings(this))
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -533,6 +602,12 @@ class MainActivity : AudioServiceFragmentActivity() {
     }
 
     override fun onDestroy() {
+        compassHandler?.release()
+        compassHandler = null
+        compassChannel?.setStreamHandler(null)
+        compassChannel = null
+        compassControlChannel?.setMethodCallHandler(null)
+        compassControlChannel = null
         stopPreview()
         RecitationRecorderManager.releaseAll()
         ArabicTtsManager.setOnCompleteCallback(null)

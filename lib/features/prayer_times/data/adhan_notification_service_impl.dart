@@ -575,6 +575,50 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     }
   }
 
+  /// Schedules a real local Adhan test notification [delay] from now (default
+  /// 5 seconds) so users can lock the screen or close the app and verify
+  /// background alarm delivery end-to-end.
+  Future<Result<void>> scheduleDelayedTestNotification({
+    AdhanSoundOption? sound,
+    Duration delay = const Duration(seconds: 5),
+  }) async {
+    try {
+      await initialize();
+      final status = await getPermissionStatus();
+      if (!status.notificationsGranted) {
+        return const Err<void>(NotificationFailure.permissionDenied());
+      }
+      final effective = sound ?? AdhanSoundOption.defaultAlert;
+      final scheduleMode = status.exactAlarmsGranted
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+      final scheduledAt = tz.TZDateTime.now(tz.local).add(delay);
+      await _plugin.zonedSchedule(
+        id: _testNotificationId + 1,
+        title: 'نجح اختبار الأذان في الخلفية — وِرد',
+        body: 'الإشعارات والجدولة تعمل بنجاح • الصوت: ${effective.labelAr}',
+        scheduledDate: scheduledAt,
+        notificationDetails: detailsForMode(
+          effective.isSilent
+              ? PrayerNotificationMode.silent
+              : PrayerNotificationMode.adhan,
+          sound: effective,
+        ),
+        androidScheduleMode: scheduleMode,
+        payload: 'prayer:fajr',
+      );
+      return const Success<void>(null);
+    } on Object catch (error) {
+      return Err<void>(
+        NotificationFailure(
+          code: 'delayed_test_notification_failed',
+          message: 'تعذّر جدولة اختبار الأذان المؤجل.',
+          cause: error,
+        ),
+      );
+    }
+  }
+
   @override
   Future<void> syncKhatmahReminder({
     required bool enabled,

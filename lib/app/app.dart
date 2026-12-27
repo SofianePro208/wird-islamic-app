@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/providers/core_providers.dart';
+import '../features/backup/data/auto_backup_service.dart';
+import '../features/backup/data/backup_service.dart';
 import '../features/onboarding/presentation/onboarding_providers.dart';
 import '../features/prayer_times/presentation/prayer_providers.dart';
 import '../features/privacy_lock/presentation/privacy_lock_providers.dart';
@@ -49,7 +51,22 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
       if (!ref.read(onboardingCompletedProvider)) {
         _router.go(AppRoutes.onboarding);
       }
+      unawaited(_runScheduledAutoBackupIfDue());
     });
+  }
+
+  Future<void> _runScheduledAutoBackupIfDue() async {
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final db = ref.read(appDatabaseProvider);
+      final service = AutoBackupService(
+        backupService: BackupService(db: db, prefs: prefs),
+        prefs: prefs,
+      );
+      await service.runIfDue();
+    } on Object {
+      // Never disturb startup if auto-backup fails silently.
+    }
   }
 
   @override

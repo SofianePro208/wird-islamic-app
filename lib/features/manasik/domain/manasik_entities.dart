@@ -123,10 +123,18 @@ final class ManasikGuideData {
   final List<HajjDayCard> hajjDays;
   final List<FiqhRuleCard> fiqhRules;
 
+  static ManasikGuideData? _cache;
+
   static Future<ManasikGuideData> loadFromAssets() async {
+    final existing = _cache;
+    if (existing != null) {
+      return existing;
+    }
     final raw = await rootBundle.loadString(assetPath);
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    return ManasikGuideData.fromJson(decoded);
+    final parsed = ManasikGuideData.fromJson(decoded);
+    _cache = parsed;
+    return parsed;
   }
 }
 

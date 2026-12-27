@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,6 +8,16 @@ import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../domain/hadith_entities.dart';
+
+List<NawawiHadith>? _parseHadithJson(String raw) {
+  final decoded = jsonDecode(raw);
+  if (decoded is! List) {
+    return null;
+  }
+  return List<NawawiHadith>.unmodifiable(
+    decoded.map((e) => NawawiHadith.fromJson(e as Map<String, dynamic>)),
+  );
+}
 
 /// Offline repository backed by `assets/data/nawawi_40.json` and
 /// [SharedPreferences] for favorite hadith persistence.
@@ -20,23 +31,27 @@ final class HadithRepository {
   final SharedPreferences _prefs;
   final AssetBundle _assetBundle;
   List<NawawiHadith>? _cached;
+  Future<Result<List<NawawiHadith>>>? _inFlight;
 
   Future<Result<List<NawawiHadith>>> loadAll() async {
     final existing = _cached;
     if (existing != null) {
       return Success(existing);
     }
+    return _inFlight ??= _loadAndParse().whenComplete(() {
+      _inFlight = null;
+    });
+  }
+
+  Future<Result<List<NawawiHadith>>> _loadAndParse() async {
     try {
       final raw = await _assetBundle.loadString(assetPath);
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) {
+      final items = await compute(_parseHadithJson, raw);
+      if (items == null) {
         return const Err(
           StorageFailure(message: 'تعذّر قراءة ملف الأحاديث الأربعين النووية.'),
         );
       }
-      final items = decoded
-          .map((e) => NawawiHadith.fromJson(e as Map<String, dynamic>))
-          .toList(growable: false);
       _cached = items;
       return Success(items);
     } on Object catch (error) {

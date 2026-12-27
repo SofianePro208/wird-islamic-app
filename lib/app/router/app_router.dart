@@ -23,6 +23,7 @@ import '../../features/mosque_dnd/presentation/mosque_dnd_screen.dart';
 import '../../features/mushaf_scanned/presentation/mushaf_editions_screen.dart';
 import '../../features/mushaf_scanned/presentation/scanned_mushaf_reader_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/prayer_times/presentation/adhan_diagnostics_screen.dart';
 import '../../features/prayer_times/presentation/monthly_prayer_screen.dart';
 import '../../features/prayer_times/presentation/prayer_settings_screen.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -40,6 +41,7 @@ import '../../features/ramadan/presentation/ramadan_screen.dart';
 import '../../features/ruqyah/presentation/ruqyah_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/settings/presentation/sources_privacy_screen.dart';
 import '../../features/tadabbur/presentation/tadabbur_screen.dart';
 import '../../features/tasbih/presentation/tasbih_view.dart';
 import '../../features/universal_search/presentation/universal_search_screen.dart';
@@ -73,6 +75,7 @@ abstract final class AppRoutes {
   static const String prayerSettings = '/prayer-times/settings';
   static const String prayerMonthly = '/prayer-times/monthly';
   static const String mosqueDnd = '/prayer-times/mosque-dnd';
+  static const String adhanDiagnostics = '/prayer-times/diagnostics';
   static const String qibla = '/qibla';
   static const String adhkar = '/adhkar';
   static const String adhkarCategory = '/adhkar/category';
@@ -86,6 +89,7 @@ abstract final class AppRoutes {
   static const String worshipTracker = '/worship-tracker';
   static const String settings = '/settings';
   static const String about = '/settings/about';
+  static const String sourcesPrivacy = '/settings/sources-privacy';
   static const String backup = '/settings/backup';
   static const String floatingAdhkar = '/settings/floating-adhkar';
   static const String widgetStudio = '/settings/widgets';
@@ -305,6 +309,12 @@ GoRouter createAppRouter() {
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const MosqueDndScreen(),
                   ),
+                  GoRoute(
+                    path: 'diagnostics',
+                    name: 'adhanDiagnostics',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const AdhanDiagnosticsScreen(),
+                  ),
                 ],
               ),
             ],
@@ -347,6 +357,12 @@ GoRouter createAppRouter() {
                     name: 'about',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) => const AboutScreen(),
+                  ),
+                  GoRoute(
+                    path: 'sources-privacy',
+                    name: 'sourcesPrivacy',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const SourcesPrivacyScreen(),
                   ),
                   GoRoute(
                     path: 'backup',

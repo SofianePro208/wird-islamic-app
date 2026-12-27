@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,42 +12,54 @@ import '../../../core/errors/result.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/quran_study_entities.dart';
 
+Map<String, String> _parseKeyValueEntriesJson(String raw) {
+  final decoded = jsonDecode(raw) as Map<String, dynamic>;
+  final entries = decoded['entries'] as Map<String, dynamic>? ?? const {};
+  return Map<String, String>.unmodifiable({
+    for (final e in entries.entries)
+      if (e.value is String && (e.value as String).trim().isNotEmpty)
+        e.key: (e.value as String).trim(),
+  });
+}
+
 /// Offline repository for bundled Gharib al-Quran and Asbab al-Nuzul datasets
-/// (never loaded until requested, cached cleanly in memory once parsed).
+/// (never loaded until requested, parsed via [compute], cached once in memory).
 final class QuranStudyRepository {
   QuranStudyRepository({AssetBundle? bundle}) : _bundle = bundle ?? rootBundle;
 
   final AssetBundle _bundle;
   Map<String, String>? _gharibMap;
   Map<String, String>? _asbabMap;
+  Future<Map<String, String>>? _gharibInFlight;
+  Future<Map<String, String>>? _asbabInFlight;
 
   static const String gharibAssetPath = 'assets/data/gharib_quran.json';
   static const String asbabAssetPath = 'assets/data/asbab_nuzul.json';
 
   Future<Map<String, String>> _loadGharib() async {
-    if (_gharibMap != null) return _gharibMap!;
-    final raw = await _bundle.loadString(gharibAssetPath);
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final entries = decoded['entries'] as Map<String, dynamic>? ?? const {};
-    _gharibMap = {
-      for (final e in entries.entries)
-        if (e.value is String && (e.value as String).trim().isNotEmpty)
-          e.key: (e.value as String).trim(),
-    };
-    return _gharibMap!;
+    final existing = _gharibMap;
+    if (existing != null) return existing;
+    return _gharibInFlight ??= _bundle
+        .loadString(gharibAssetPath)
+        .then((raw) => compute(_parseKeyValueEntriesJson, raw))
+        .then((parsed) {
+          _gharibMap = parsed;
+          return parsed;
+        })
+        .whenComplete(() => _gharibInFlight = null);
   }
 
   Future<Map<String, String>> _loadAsbab() async {
-    if (_asbabMap != null) return _asbabMap!;
-    final raw = await _bundle.loadString(asbabAssetPath);
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final entries = decoded['entries'] as Map<String, dynamic>? ?? const {};
-    _asbabMap = {
-      for (final e in entries.entries)
-        if (e.value is String && (e.value as String).trim().isNotEmpty)
-          e.key: (e.value as String).trim(),
-    };
-    return _asbabMap!;
+    final existing = _asbabMap;
+    if (existing != null) return existing;
+    return _asbabInFlight ??= _bundle
+        .loadString(asbabAssetPath)
+        .then((raw) => compute(_parseKeyValueEntriesJson, raw))
+        .then((parsed) {
+          _asbabMap = parsed;
+          return parsed;
+        })
+        .whenComplete(() => _asbabInFlight = null);
   }
 
   Future<GharibEntry?> getGharib(int surahId, int ayahNumber) async {

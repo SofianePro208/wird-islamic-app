@@ -119,8 +119,8 @@ void main() {
   });
 
   group('Phase 19 Onboarding & version metadata', () {
-    test('appVersion is 3.3.0', () {
-      expect(AppConstants.appVersion, '3.3.0');
+    test('appVersion is 3.4.0', () {
+      expect(AppConstants.appVersion, '3.4.0');
     });
 
     test(

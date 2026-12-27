@@ -123,6 +123,24 @@ final class QiblaCompassController extends Notifier<QiblaCompassState> {
         return;
       }
 
+      if (source is DeviceQiblaSensorSource) {
+        final loc = state.info;
+        final geo = await source.fetchGeomagneticInfo(
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+        );
+        if (geo != null && ref.mounted) {
+          state = state.copyWith(
+            info: QiblaMath.calculate(
+              latitude: loc.latitude,
+              longitude: loc.longitude,
+              declinationDegrees: geo.declinationDegrees,
+              expectedFieldUt: geo.expectedFieldUt,
+            ),
+          );
+        }
+      }
+
       if (availability != QiblaSensorAvailability.available) {
         _stopSubscriptions();
         state = state.copyWith(
@@ -197,12 +215,25 @@ final class QiblaCompassController extends Notifier<QiblaCompassState> {
     if (!ref.mounted) {
       return;
     }
-    // Prefer true north heading; otherwise apply WMM2025 declination explicitly.
+    var nextInfo = state.info;
+    final dec = reading.declinationDegrees;
+    final expUt = reading.expectedFieldUt;
+    if ((dec != null && (dec - nextInfo.declinationDegrees).abs() > 0.05) ||
+        (expUt != null && (expUt - nextInfo.expectedFieldUt).abs() > 0.1)) {
+      nextInfo = QiblaMath.calculate(
+        latitude: nextInfo.latitude,
+        longitude: nextInfo.longitude,
+        declinationDegrees: dec ?? nextInfo.declinationDegrees,
+        expectedFieldUt: expUt ?? nextInfo.expectedFieldUt,
+      );
+    }
+
+    // Prefer true north heading; otherwise apply live GeomagneticField declination explicitly.
     final rawTrueHeading =
         reading.trueHeadingDegrees ??
         QiblaMath.magneticToTrueHeading(
           magneticHeadingDegrees: reading.magneticHeadingDegrees,
-          declinationDegrees: state.info.declinationDegrees,
+          declinationDegrees: nextInfo.declinationDegrees,
         );
 
     final smoothed = _smoother.update(rawTrueHeading);
@@ -212,7 +243,7 @@ final class QiblaCompassController extends Notifier<QiblaCompassState> {
 
     final delta = QiblaMath.shortestSignedDelta(
       smoothed,
-      state.info.bearingTrueDegrees,
+      nextInfo.bearingTrueDegrees,
     );
     final absDelta = delta.abs();
     final isAligned = absDelta <= QiblaCompassState.alignmentToleranceDegrees;
@@ -231,6 +262,7 @@ final class QiblaCompassController extends Notifier<QiblaCompassState> {
     }
 
     state = state.copyWith(
+      info: nextInfo,
       smoothedHeadingTrueDegrees: smoothed,
       rawMagneticHeadingDegrees: reading.magneticHeadingDegrees,
       calibration: reading.calibration,

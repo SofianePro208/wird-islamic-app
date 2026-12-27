@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/database/app_database.dart' hide AdhkarCategory;
@@ -9,6 +10,9 @@ import '../../../core/errors/result.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../domain/adhkar_entities.dart';
 import '../domain/adhkar_repository.dart';
+
+Map<String, dynamic> _decodeAdhkarSeedMap(String raw) =>
+    jsonDecode(raw) as Map<String, dynamic>;
 
 /// Drift-backed offline implementation seeding verified Hisn al-Muslim data
 /// from `assets/data/adhkar_hisn.json`.
@@ -32,7 +36,7 @@ class DriftAdhkarRepository implements AdhkarRepository {
   Future<Result<int>> _performSeed() async {
     try {
       final raw = await _assetLoader();
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = await compute(_decodeAdhkarSeedMap, raw);
       final rawCategories = decoded['categories'] as List<dynamic>;
 
       var expectedItems = 0;

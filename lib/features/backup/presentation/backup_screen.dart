@@ -19,12 +19,13 @@ import '../../quran/presentation/khatmah_providers.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../worship_tracker/presentation/worship_providers.dart';
 import '../../zakat/presentation/zakat_providers.dart';
+import '../data/auto_backup_service.dart';
 import '../data/backup_service.dart';
 import '../domain/backup_entities.dart';
 
 /// Full offline Backup & Restore screen using Android SAF save/open dialogs,
 /// Share Sheet export, strict SHA-256 verification, confirmation summary,
-/// and automatic provider + notification + widget refresh after restore.
+/// scheduled local auto-backups (last 5 retained), and post-restore refresh.
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
 
@@ -36,11 +37,142 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _busy = false;
   String? _statusMessage;
   bool _isError = false;
+  AutoBackupFrequency _autoFrequency = AutoBackupFrequency.off;
+  DateTime? _lastAutoBackupAt;
+  List<AutoBackupEntry> _autoBackups = const <AutoBackupEntry>[];
 
   BackupService get _service => BackupService(
     db: ref.read(appDatabaseProvider),
     prefs: ref.read(sharedPreferencesProvider),
   );
+
+  AutoBackupService get _autoService => AutoBackupService(
+    backupService: _service,
+    prefs: ref.read(sharedPreferencesProvider),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAutoBackupState());
+  }
+
+  Future<void> _loadAutoBackupState() async {
+    final auto = _autoService;
+    final list = await auto.listBackups();
+    if (!mounted) return;
+    setState(() {
+      _autoFrequency = auto.frequency;
+      _lastAutoBackupAt = auto.lastSuccessfulAt;
+      _autoBackups = list;
+    });
+  }
+
+  Future<void> _changeAutoFrequency(AutoBackupFrequency next) async {
+    final auto = _autoService;
+    await auto.setFrequency(next);
+    if (!mounted) return;
+    setState(() => _autoFrequency = next);
+    if (next != AutoBackupFrequency.off && auto.isBackupDue()) {
+      await _runAutoBackupNow();
+    }
+  }
+
+  Future<void> _runAutoBackupNow() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final res = await _autoService.runBackupNow();
+      await _loadAutoBackupState();
+      if (!mounted) return;
+      if (res.isSuccess) {
+        _setStatus(
+          'تم إنشاء نسخة احتياطية تلقائية محلياً بنجاح.',
+          isError: false,
+        );
+      } else {
+        _setStatus(
+          res.failureOrNull?.message ?? 'تعذّر إنشاء النسخة التلقائية.',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restoreFromAutoBackup(AutoBackupEntry entry) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final readRes = await _autoService.readBackupJson(entry);
+      final raw = readRes.valueOrNull;
+      if (raw == null) {
+        _setStatus(
+          readRes.failureOrNull?.message ?? 'تعذّر قراءة النسخة التلقائية.',
+          isError: true,
+        );
+        return;
+      }
+      final validated = BackupCodec.decodeAndValidate(raw);
+      final envelope = validated.valueOrNull;
+      if (envelope == null) {
+        _setStatus(
+          validated.failureOrNull?.message ?? 'ملف النسخة غير صالح.',
+          isError: true,
+        );
+        return;
+      }
+      final confirmed = await _confirmRestoreDialog(envelope.buildSummary());
+      if (confirmed != true || !mounted) {
+        setState(() => _busy = false);
+        return;
+      }
+      final restored = await _service.restore(envelope);
+      if (!mounted) return;
+      if (restored.isFailure) {
+        _setStatus(
+          restored.failureOrNull?.message ?? 'تعذّر إتمام الاستعادة.',
+          isError: true,
+        );
+        return;
+      }
+      await _refreshAllAfterRestore();
+      await _loadAutoBackupState();
+      _setStatus(
+        'تمت استعادة النسخة الاحتياطية التلقائية وتحديث التطبيق بنجاح.',
+        isError: false,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _shareAutoBackup(AutoBackupEntry entry) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[XFile(entry.path, mimeType: 'application/json')],
+          text: 'نسخة احتياطية من تطبيق وِرد',
+        ),
+      );
+    } on Object {
+      _setStatus('تعذّر مشاركة النسخة الاحتياطية.', isError: true);
+    }
+  }
+
+  Future<void> _deleteAutoBackup(AutoBackupEntry entry) async {
+    await _autoService.deleteBackup(entry);
+    await _loadAutoBackupState();
+  }
 
   String _backupFileName() {
     final stamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
@@ -385,6 +517,115 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             icon: const Icon(Icons.restore_rounded),
             label: const Text('اختيار ملف نسخة احتياطية للاستعادة'),
           ),
+          const SizedBox(height: 24),
+          const WirdSectionHeader(
+            title: 'النسخ الاحتياطي التلقائي (آخر 5 نسخ محلياً)',
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<AutoBackupFrequency>(
+                      segments: [
+                        for (final f in AutoBackupFrequency.values)
+                          ButtonSegment<AutoBackupFrequency>(
+                            value: f,
+                            label: Text(f.labelAr),
+                          ),
+                      ],
+                      selected: <AutoBackupFrequency>{_autoFrequency},
+                      onSelectionChanged: _busy
+                          ? null
+                          : (sel) => unawaited(_changeAutoFrequency(sel.first)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _lastAutoBackupAt == null
+                        ? 'آخر نسخة تلقائية: لم تُنشأ بعد'
+                        : 'آخر نسخة تلقائية: ${DateFormat('yyyy/MM/dd – HH:mm').format(_lastAutoBackupAt!)}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => unawaited(_runAutoBackupNow()),
+                      icon: const Icon(Icons.backup_rounded),
+                      label: const Text('إنشاء نسخة تلقائية الآن'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_autoBackups.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Column(
+                children: [
+                  for (var i = 0; i < _autoBackups.length; i++) ...[
+                    Builder(
+                      builder: (context) {
+                        final entry = _autoBackups[i];
+                        final kb = (entry.sizeBytes / 1024.0).toStringAsFixed(
+                          1,
+                        );
+                        final stamp = DateFormat('yyyy/MM/dd – HH:mm')
+                            .format(entry.createdAt);
+                        return ListTile(
+                          leading: Icon(
+                            Icons.history_rounded,
+                            color: theme.colorScheme.primary,
+                          ),
+                          title: Text(stamp, style: theme.textTheme.titleSmall),
+                          subtitle: Text('$kb كيلوبايت • ${entry.fileName}'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'استعادة',
+                                onPressed: _busy
+                                    ? null
+                                    : () => unawaited(
+                                        _restoreFromAutoBackup(entry),
+                                      ),
+                                icon: const Icon(Icons.restore_rounded),
+                              ),
+                              IconButton(
+                                tooltip: 'مشاركة',
+                                onPressed: _busy
+                                    ? null
+                                    : () => unawaited(_shareAutoBackup(entry)),
+                                icon: const Icon(Icons.share_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'حذف',
+                                onPressed: _busy
+                                    ? null
+                                    : () => unawaited(_deleteAutoBackup(entry)),
+                                icon: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    if (i < _autoBackups.length - 1) const Divider(),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

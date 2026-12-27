@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,38 +38,42 @@ final class SearchableDhikr {
   final String textAr;
 }
 
+List<SearchableDhikr> _parseSearchableAdhkar(String raw) {
+  final decoded = jsonDecode(raw) as Map<String, dynamic>;
+  final cats = decoded['categories'] as List<dynamic>? ?? const <dynamic>[];
+  final items = <SearchableDhikr>[];
+  for (final cat in cats) {
+    if (cat is! Map<String, dynamic>) {
+      continue;
+    }
+    final catId = (cat['id'] as num?)?.toInt() ?? 1;
+    final title = (cat['titleAr'] as String?)?.trim() ?? 'الأذكار';
+    final rawItems = cat['items'] as List<dynamic>? ?? const <dynamic>[];
+    for (final it in rawItems) {
+      if (it is! Map<String, dynamic>) {
+        continue;
+      }
+      final text = (it['text'] as String?)?.trim() ?? '';
+      if (text.isNotEmpty) {
+        items.add(
+          SearchableDhikr(
+            categoryId: catId,
+            categoryTitleAr: title,
+            textAr: text,
+          ),
+        );
+      }
+    }
+  }
+  return List<SearchableDhikr>.unmodifiable(items);
+}
+
 final searchableAdhkarProvider = FutureProvider<List<SearchableDhikr>>((
   ref,
 ) async {
   try {
     final raw = await rootBundle.loadString('assets/data/adhkar_hisn.json');
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final cats = decoded['categories'] as List<dynamic>? ?? const <dynamic>[];
-    final items = <SearchableDhikr>[];
-    for (final cat in cats) {
-      if (cat is! Map<String, dynamic>) {
-        continue;
-      }
-      final catId = (cat['id'] as num?)?.toInt() ?? 1;
-      final title = (cat['titleAr'] as String?)?.trim() ?? 'الأذكار';
-      final rawItems = cat['items'] as List<dynamic>? ?? const <dynamic>[];
-      for (final it in rawItems) {
-        if (it is! Map<String, dynamic>) {
-          continue;
-        }
-        final text = (it['text'] as String?)?.trim() ?? '';
-        if (text.isNotEmpty) {
-          items.add(
-            SearchableDhikr(
-              categoryId: catId,
-              categoryTitleAr: title,
-              textAr: text,
-            ),
-          );
-        }
-      }
-    }
-    return items;
+    return await compute(_parseSearchableAdhkar, raw);
   } on Object {
     return const <SearchableDhikr>[];
   }

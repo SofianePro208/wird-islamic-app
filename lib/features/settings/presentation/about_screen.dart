@@ -1,5 +1,7 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
@@ -121,7 +123,7 @@ class AboutScreen extends StatelessWidget {
                 Divider(),
                 _AttributionTile(
                   title: 'القبلة والتقويم الهجري',
-                  subtitle: 'تصحيح الانحراف المغناطيسي عبر نموذج NOAA WMM2025 (true_compass) وتحويل تقويم أم القرى (hijri_core).',
+                  subtitle: 'بوصلة أصلية بـ Kotlin (SensorManager) وتصحيح الانحراف المغناطيسي تلقائياً عبر android.hardware.GeomagneticField، وتحويل تقويم أم القرى (hijri_core).',
                   url:
                       'https://www.ncei.noaa.gov/products/world-magnetic-model',
                 ),
@@ -129,21 +131,38 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
-          const WirdSectionHeader(title: 'تراخيص البرمجيات المفتوحة'),
+          const WirdSectionHeader(title: 'الخصوصية وتراخيص البرمجيات المفتوحة'),
           Card(
-            child: ListTile(
-              leading: Icon(
-                Icons.description_outlined,
-                color: theme.colorScheme.primary,
-              ),
-              title: const Text('عرض تراخيص المكتبات'),
-              subtitle: const Text('Flutter والحزم البرمجية المستخدمة في وِرد'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: AppConstants.appName,
-                applicationVersion: AppConstants.appVersion,
-              ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.shield_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('سياسة الخصوصية والمصادر الكاملة'),
+                  subtitle: const Text('صفر إعلانات، صفر تتبع، عمل محلي 100%'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppRoutes.sourcesPrivacy),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: Icon(
+                    Icons.description_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: const Text('عرض تراخيص المكتبات'),
+                  subtitle: const Text(
+                    'Flutter والحزم البرمجية المستخدمة في وِرد',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showLicensePage(
+                    context: context,
+                    applicationName: AppConstants.appName,
+                    applicationVersion: AppConstants.appVersion,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

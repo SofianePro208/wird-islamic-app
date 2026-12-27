@@ -49,3 +49,8 @@ app.*.map.json
 
 # Local release APK copies (kept out of git history)
 /releases/
+
+# Android release signing secrets
+android/key.properties
+*.jks
+*.keystore

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,6 +8,16 @@ import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../domain/asma_entities.dart';
+
+List<AllahName>? _parseAsmaJson(String raw) {
+  final decoded = jsonDecode(raw);
+  if (decoded is! List) {
+    return null;
+  }
+  return List<AllahName>.unmodifiable(
+    decoded.map((e) => AllahName.fromJson(e as Map<String, dynamic>)),
+  );
+}
 
 /// Offline repository for the 99 Names of Allah backed by
 /// `assets/data/asma_allah.json` and [SharedPreferences] favorites.
@@ -20,23 +31,27 @@ final class AsmaRepository {
   final SharedPreferences _prefs;
   final AssetBundle _assetBundle;
   List<AllahName>? _cached;
+  Future<Result<List<AllahName>>>? _inFlight;
 
   Future<Result<List<AllahName>>> loadAll() async {
     final existing = _cached;
     if (existing != null) {
       return Success(existing);
     }
+    return _inFlight ??= _loadAndParse().whenComplete(() {
+      _inFlight = null;
+    });
+  }
+
+  Future<Result<List<AllahName>>> _loadAndParse() async {
     try {
       final raw = await _assetBundle.loadString(assetPath);
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) {
+      final items = await compute(_parseAsmaJson, raw);
+      if (items == null) {
         return const Err(
           StorageFailure(message: 'تعذّر قراءة ملف أسماء الله الحسنى.'),
         );
       }
-      final items = decoded
-          .map((e) => AllahName.fromJson(e as Map<String, dynamic>))
-          .toList(growable: false);
       _cached = items;
       return Success(items);
     } on Object catch (error) {

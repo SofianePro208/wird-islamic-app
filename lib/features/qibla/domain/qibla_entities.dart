@@ -86,12 +86,14 @@ final class QiblaSensorReading {
     this.trueHeadingDegrees,
     this.calibration = QiblaCalibrationLevel.unknown,
     this.errorDegrees,
+    this.declinationDegrees,
+    this.expectedFieldUt,
   });
 
   /// Device heading relative to Magnetic North, in `[0, 360)`.
   final double magneticHeadingDegrees;
 
-  /// Optional platform/WMM-corrected heading relative to True North.
+  /// Optional platform/GeomagneticField-corrected heading relative to True North.
   final double? trueHeadingDegrees;
 
   /// Current platform calibration quality.
@@ -99,6 +101,12 @@ final class QiblaSensorReading {
 
   /// Optional estimated deviation error in degrees.
   final double? errorDegrees;
+
+  /// Optional live magnetic declination (degrees, East positive).
+  final double? declinationDegrees;
+
+  /// Optional expected local Earth geomagnetic field intensity (µT).
+  final double? expectedFieldUt;
 }
 
 /// Combined immutable UI state driving the live Qibla compass and fallbacks.

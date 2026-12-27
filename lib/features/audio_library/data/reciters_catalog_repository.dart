@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -14,10 +15,12 @@ import '../../../core/storage/user_preferences.dart';
 import '../../quran/domain/audio_entities.dart';
 
 /// Loads the offline full MP3Quran v3 catalog (`assets/data/reciters_catalog.json`
-/// — 303 moshafs / 247 reciters) and optionally refreshes live from MP3Quran API v3
+/// — 303 moshafs / 247 reciters) lazily with in-memory caching and off-thread
+/// JSON parsing via [compute], and optionally refreshes live from MP3Quran API v3
 /// using atomic temp-file writes so favorites & downloads are never affected.
 final class RecitersCatalogRepository {
-  RecitersCatalogRepository({required this._dioClient});
+  RecitersCatalogRepository({required this._dioClient, AssetBundle? bundle})
+    : _bundle = bundle ?? rootBundle;
 
   static const String assetPath = 'assets/data/reciters_catalog.json';
   static const String apiUrl =
@@ -25,6 +28,9 @@ final class RecitersCatalogRepository {
   static const String liveCacheFileName = 'reciters_catalog_live_v1.json';
 
   final DioClient _dioClient;
+  final AssetBundle _bundle;
+  List<QuranReciter>? _memoryCache;
+  Future<List<QuranReciter>>? _inFlight;
 
   Future<File> _liveCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -32,11 +38,22 @@ final class RecitersCatalogRepository {
   }
 
   /// Loads live cached catalog if present and valid, otherwise the bundled asset.
+  /// Cached in memory after first read so subsequent lookups are instantaneous.
   Future<List<QuranReciter>> loadOfflineCatalog() async {
+    final cached = _memoryCache;
+    if (cached != null) {
+      return cached;
+    }
+    return _inFlight ??= _loadAndParse().whenComplete(() {
+      _inFlight = null;
+    });
+  }
+
+  Future<List<QuranReciter>> _loadAndParse() async {
     List<QuranReciter> bundled = const <QuranReciter>[];
     try {
-      final raw = await rootBundle.loadString(assetPath);
-      bundled = parseCompactCatalogJson(raw);
+      final raw = await _bundle.loadString(assetPath);
+      bundled = await compute(parseCompactCatalogJson, raw);
     } on Object {
       bundled = QuranReciter.catalog;
     }
@@ -45,9 +62,10 @@ final class RecitersCatalogRepository {
       final cacheFile = await _liveCacheFile();
       if (cacheFile.existsSync()) {
         final rawLive = await cacheFile.readAsString();
-        final live = parseCompactCatalogJson(rawLive);
+        final live = await compute(parseCompactCatalogJson, rawLive);
         if (live.length >= bundled.length && live.isNotEmpty) {
           QuranReciter.registerExtendedCatalog(live);
+          _memoryCache = live;
           return live;
         }
       }
@@ -57,6 +75,7 @@ final class RecitersCatalogRepository {
 
     final resolved = bundled.isNotEmpty ? bundled : QuranReciter.catalog;
     QuranReciter.registerExtendedCatalog(resolved);
+    _memoryCache = resolved;
     return resolved;
   }
 
@@ -211,6 +230,7 @@ final class RecitersCatalogRepository {
 
       final frozen = List<QuranReciter>.unmodifiable(parsed);
       QuranReciter.registerExtendedCatalog(frozen);
+      _memoryCache = frozen;
       return Success<List<QuranReciter>>(frozen);
     } on Object catch (error) {
       return Err<List<QuranReciter>>(

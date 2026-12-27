@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../features/hijri_calendar/domain/hijri_calendar_service.dart';
+import '../../../features/prayer_times/domain/adhan_diagnostics_entities.dart';
 import '../../../features/prayer_times/domain/prayer_calculator.dart';
 import '../../../features/prayer_times/domain/prayer_entities.dart';
 import '../utils/arabic_normalizer.dart';
@@ -445,6 +446,75 @@ final class WirdPlatformBridge {
       return await _channel.invokeMethod<int>('getMaterialYouSeedColor');
     } on Object {
       return null;
+    }
+  }
+
+  /// Queries live Android background-alarm, battery, notification, overlay,
+  /// DND permissions, and device manufacturer info via Kotlin MethodChannel.
+  Future<AdhanDiagnosticsStatus?> getAdhanDiagnostics() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'getAdhanDiagnostics',
+      );
+      if (raw == null) {
+        return null;
+      }
+      return AdhanDiagnosticsStatus.fromPlatformMap(raw);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<bool> openBatteryOptimizationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'openBatteryOptimizationSettings',
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> openExactAlarmSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('openExactAlarmSettings') ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('openNotificationSettings') ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> openAppDetailsSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('openAppDetailsSettings') ??
+          false;
+    } on Object {
+      return false;
     }
   }
 }

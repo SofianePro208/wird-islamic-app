@@ -1282,14 +1282,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.11.2"
-  true_compass:
-    dependency: "direct main"
-    description:
-      name: true_compass
-      sha256: b642ea1c241ac3568cc2853e78ef593df13a454bc4316e83ddff58084e96c580
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.3"
   typed_data:
     dependency: transitive
     description:
