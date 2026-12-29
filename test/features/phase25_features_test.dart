@@ -129,10 +129,10 @@ void main() {
   });
 
   group('Phase 25 — Version Metadata', () {
-    test('AppConstants.appVersion and pubspec.yaml match 3.7.0+370', () {
-      expect(AppConstants.appVersion, '3.7.0');
+    test('AppConstants.appVersion and pubspec.yaml match 4.0.0+400', () {
+      expect(AppConstants.appVersion, '4.0.0');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 3.7.0+370'));
+      expect(pubspec, contains('version: 4.0.0+400'));
     });
   });
 

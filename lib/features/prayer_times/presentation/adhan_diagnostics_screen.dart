@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
+import '../../../core/platform/platform_capabilities.dart';
+import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
@@ -13,13 +16,44 @@ import '../data/adhan_notification_service_impl.dart';
 import '../domain/adhan_diagnostics_entities.dart';
 import 'prayer_providers.dart';
 
+/// Live iOS notification window + location permission snapshot.
+final iosAdhanDiagnosticsProvider =
+    FutureProvider<
+      ({bool notificationsGranted, bool locationGranted, int pendingCount})
+    >((ref) async {
+      final service = ref.watch(adhanNotificationServiceProvider);
+      final perms = await service.getPermissionStatus();
+      var pending = 0;
+      if (service is LocalAdhanNotificationService) {
+        pending = await service.getPendingNotificationCount();
+      }
+      var locationGranted = false;
+      try {
+        final locPerm = await Geolocator.checkPermission();
+        locationGranted =
+            locPerm == LocationPermission.always ||
+            locPerm == LocationPermission.whileInUse;
+      } on Object {
+        locationGranted = false;
+      }
+      return (
+        notificationsGranted: perms.notificationsGranted,
+        locationGranted: locationGranted,
+        pendingCount: pending,
+      );
+    });
+
 /// Overridable provider querying live Android Adhan background diagnostics.
 final adhanDiagnosticsProvider = FutureProvider<AdhanDiagnosticsStatus?>((ref) {
+  if (!PlatformCapabilities.currentIsAndroid) {
+    return Future<AdhanDiagnosticsStatus?>.value();
+  }
   return ref.watch(wirdPlatformBridgeProvider).getAdhanDiagnostics();
 });
 
 /// Dedicated diagnostics & reliability guide helping users keep Adhan alarms,
-/// exact scheduling, battery exemptions, and OEM autostart healthy.
+/// exact scheduling, battery exemptions, and OEM autostart healthy on Android,
+/// and tracking permissions + Apple's 60-notification rolling window on iOS.
 class AdhanDiagnosticsScreen extends ConsumerStatefulWidget {
   const AdhanDiagnosticsScreen({super.key});
 
@@ -33,6 +67,7 @@ class _AdhanDiagnosticsScreenState extends ConsumerState<AdhanDiagnosticsScreen>
   Timer? _countdownTimer;
   int _testSecondsLeft = 0;
   bool _schedulingTest = false;
+  bool _playingPreview = false;
 
   @override
   void initState() {
@@ -44,6 +79,9 @@ class _AdhanDiagnosticsScreenState extends ConsumerState<AdhanDiagnosticsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
+    if (_playingPreview) {
+      unawaited(ref.read(wirdPlatformBridgeProvider).stopAdhanPreview());
+    }
     super.dispose();
   }
 
@@ -51,8 +89,32 @@ class _AdhanDiagnosticsScreenState extends ConsumerState<AdhanDiagnosticsScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(adhanDiagnosticsProvider);
+      ref.invalidate(iosAdhanDiagnosticsProvider);
       unawaited(
         ref.read(prayerTimesProvider.notifier).refreshPermissionStatus(),
+      );
+    }
+  }
+
+  Future<void> _previewAdhanSoundNow() async {
+    final bridge = ref.read(wirdPlatformBridgeProvider);
+    final sound = ref.read(prayerTimesProvider).settings.adhanSound;
+    if (_playingPreview) {
+      await bridge.stopAdhanPreview();
+      if (mounted) setState(() => _playingPreview = false);
+      return;
+    }
+    final raw = sound.rawResource ?? 'wird_adhan_alert';
+    final ok = await bridge.playAdhanPreview(raw);
+    if (!mounted) return;
+    setState(() => _playingPreview = ok);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذّر تشغيل معاينة صوت الأذان حالياً. تحقق من مستوى الصوت.',
+          ),
+        ),
       );
     }
   }
@@ -113,8 +175,13 @@ class _AdhanDiagnosticsScreenState extends ConsumerState<AdhanDiagnosticsScreen>
     final theme = Theme.of(context);
     final ext = context.wirdColors;
     final useArabicDigits = ref.watch(userPreferencesProvider).useArabicDigits;
-    final asyncStatus = ref.watch(adhanDiagnosticsProvider);
     final bridge = ref.read(wirdPlatformBridgeProvider);
+
+    if (PlatformCapabilities.currentIsIOS) {
+      return _buildIosScaffold(theme, ext, useArabicDigits, bridge);
+    }
+
+    final asyncStatus = ref.watch(adhanDiagnosticsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -364,6 +431,287 @@ class _AdhanDiagnosticsScreenState extends ConsumerState<AdhanDiagnosticsScreen>
                             Icons.settings_applications_outlined,
                           ),
                           label: const Text('فتح إعدادات تطبيق «وِرد»'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildIosScaffold(
+    ThemeData theme,
+    WirdThemeColors ext,
+    bool useArabicDigits,
+    WirdPlatformBridge bridge,
+  ) {
+    final asyncIos = ref.watch(iosAdhanDiagnosticsProvider);
+    final sound = ref.watch(prayerTimesProvider).settings.adhanSound;
+    final capStr = ArabicNormalizer.formatNumber(
+      PlatformCapabilities.maxIosPendingNotifications,
+      useArabicDigits: useArabicDigits,
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('تشخيص الأذان والتنبيهات (iOS)'),
+        actions: [
+          IconButton(
+            tooltip: 'إعادة الفحص',
+            onPressed: () {
+              ref.invalidate(iosAdhanDiagnosticsProvider);
+              unawaited(
+                ref
+                    .read(prayerTimesProvider.notifier)
+                    .refreshPermissionStatus(),
+              );
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: asyncIos.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => WirdEmptyView(
+          icon: Icons.warning_amber_rounded,
+          title: 'تعذّر قراءة حالة الإشعارات',
+          subtitle: 'أعد المحاولة أو راجع إعدادات تطبيق وِرد في النظام.',
+          actionLabel: 'إعادة المحاولة',
+          onAction: () => ref.invalidate(iosAdhanDiagnosticsProvider),
+        ),
+        data: (diag) {
+          final readyCount =
+              (diag.notificationsGranted ? 1 : 0) +
+              (diag.locationGranted ? 1 : 0);
+          final allReady = diag.notificationsGranted && diag.locationGranted;
+          final readyStr = ArabicNormalizer.formatNumber(
+            readyCount,
+            useArabicDigits: useArabicDigits,
+          );
+          final totalStr = ArabicNormalizer.formatNumber(
+            2,
+            useArabicDigits: useArabicDigits,
+          );
+          final pendingStr = ArabicNormalizer.formatNumber(
+            diag.pendingCount,
+            useArabicDigits: useArabicDigits,
+          );
+          final ratio =
+              (diag.pendingCount /
+                      PlatformCapabilities.maxIosPendingNotifications)
+                  .clamp(0.0, 1.0);
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart,
+                    end: AlignmentDirectional.bottomEnd,
+                    colors: allReady
+                        ? [ext.heroGradientStart, ext.heroGradientEnd]
+                        : [
+                            theme.colorScheme.errorContainer,
+                            theme.colorScheme.surfaceContainerHigh,
+                          ],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          allReady
+                              ? Icons.verified_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 32,
+                          color: allReady
+                              ? ext.goldAccent
+                              : theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            allReady
+                                ? 'جاهزية الأذان على iOS ممتازة ($readyStr/$totalStr)'
+                                : 'توجد صلاحية تحتاج مراجعة ($readyStr/$totalStr)',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: allReady
+                                  ? Colors.white
+                                  : theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'يحافظ «وِرد» تلقائياً على نافذة متجددة لا تتجاوز $capStr تنبيهاً محلياً لتفادي سقف أبل (64 إشعاراً)، مع إعطاء الأولوية الدائمة للصلوات الخمس المفروضة.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        height: 1.55,
+                        color: allReady
+                            ? Colors.white.withValues(alpha: 0.9)
+                            : theme.colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              const WirdSectionHeader(title: 'الصلاحيات الأساسية'),
+              Card(
+                child: Column(
+                  children: [
+                    _DiagnosticRow(
+                      title: 'إذن الإشعارات',
+                      subtitle: diag.notificationsGranted
+                          ? 'مفعّل — ستصل تنبيهات الصلاة بأصوات الأذان (.caf).'
+                          : 'موقوف — فعّله من إعدادات iOS لتصلك تنبيهات الصلاة.',
+                      ok: diag.notificationsGranted,
+                      actionLabel: diag.notificationsGranted
+                          ? 'مراجعة'
+                          : 'تفعيل',
+                      onAction: () =>
+                          unawaited(bridge.openNotificationSettings()),
+                    ),
+                    const Divider(),
+                    _DiagnosticRow(
+                      title: 'إذن الموقع الجغرافي',
+                      subtitle: diag.locationGranted
+                          ? 'مفعّل — تُحسب المواقيت والقبلة لإحداثياتك الحالية.'
+                          : 'اختياري — يمكنك الاعتماد على المدينة المختارة يدوياً أو تفعيل الموقع.',
+                      ok: diag.locationGranted,
+                      isOptional: true,
+                      actionLabel: 'الإعدادات',
+                      onAction: () =>
+                          unawaited(bridge.openAppDetailsSettings()),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              const WirdSectionHeader(title: 'حالة نافذة التنبيهات المجدولة'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_send_rounded,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'التنبيهات المجدولة حالياً: $pendingStr / $capStr',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      LinearProgressIndicator(value: ratio),
+                      const SizedBox(height: 10),
+                      Text(
+                        'تُعاد تعبئة النافذة تلقائياً عند كل فتح للتطبيق وفي الخلفية، وتستخدم جميع أصوات الأذان نسخاً متوافقة مع iOS بمدة ≤ 29 ثانية.',
+                        style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.volume_up_rounded,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'اختبار صوت الأذان الآن',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'الصوت المختار: ${sound.labelAr}. تحقّق من مفتاح الصامت الجانبي وارتفاع الصوت.',
+                        style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _previewAdhanSoundNow,
+                          icon: Icon(
+                            _playingPreview
+                                ? Icons.stop_circle_outlined
+                                : Icons.play_arrow_rounded,
+                          ),
+                          label: Text(
+                            _playingPreview
+                                ? 'إيقاف معاينة الأذان'
+                                : 'اختبار صوت الأذان الآن',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _buildTestCard(theme, ext, useArabicDigits),
+              const SizedBox(height: 20),
+              const WirdSectionHeader(
+                title: 'كتم الصوت في المسجد عبر اختصارات أبل',
+              ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'لا يسمح نظام iOS للتطبيقات بتفعيل وضع «عدم الإزعاج» تلقائياً. يمكنك ضبطه بسهولة عبر تطبيق الاختصارات (Shortcuts):',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.55,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '1. افتح تطبيق «الاختصارات» ثم تبويب «التحكم التلقائي».\n'
+                        '2. اختر «الوصول» ← حدّد موقع المسجد على الخريطة.\n'
+                        '3. أضف إجراء «تعيين التركيز: عدم الإزعاج → تشغيل».\n'
+                        '4. أضف إجراءً مقابلاً عند «المغادرة» لإيقاف عدم الإزعاج.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.65,
                         ),
                       ),
                     ],

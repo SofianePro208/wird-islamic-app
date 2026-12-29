@@ -277,6 +277,7 @@
 
     const arm64 = assets.find((a) => a.name === 'app-arm64-v8a-release.apk');
     const universal = assets.find((a) => a.name === 'app-release.apk');
+    const iosIpa = assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.ipa'));
     const checksums = assets.find((a) => a.name === 'SHA256SUMS.txt');
 
     const versionBadge = document.getElementById('release-version-badge');
@@ -308,6 +309,7 @@
 
     const armSizeText = arm64 ? formatWesternMB(arm64.size) : null;
     const uniSizeText = universal ? formatWesternMB(universal.size) : null;
+    const iosSizeText = iosIpa ? formatWesternMB(iosIpa.size) : null;
 
     if (arm64 && arm64.browser_download_url) {
       document.querySelectorAll('[data-dl="arm64"]').forEach((el) => {
@@ -338,6 +340,17 @@
     if (uniSizeText) {
       document.querySelectorAll('[data-size="universal"]').forEach((el) => {
         el.textContent = uniSizeText;
+      });
+    }
+
+    if (iosIpa && iosIpa.browser_download_url) {
+      document.querySelectorAll('[data-dl="ios"]').forEach((el) => {
+        el.setAttribute('href', iosIpa.browser_download_url);
+      });
+    }
+    if (iosSizeText) {
+      document.querySelectorAll('[data-size="ios"]').forEach((el) => {
+        el.textContent = iosSizeText;
       });
     }
 

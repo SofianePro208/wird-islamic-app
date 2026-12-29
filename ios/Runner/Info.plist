@@ -5,7 +5,7 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>ar</string>
 	<key>CFBundleDisplayName</key>
 	<string>وِرد</string>
 	<key>CFBundleExecutable</key>
@@ -14,6 +14,10 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ar</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>wird</string>
 	<key>CFBundlePackageType</key>
@@ -24,14 +28,20 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>يستخدم تطبيق وِرد موقعك الجغرافي لحساب مواقيت الصلاة واتجاه القبلة بدقة ودون اتصال بالإنترنت.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>audio</string>
-	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>يستخدم تطبيق وِرد بصمة الوجه (Face ID) لحماية متتبع العبادات وسجل القضاء ودفتر التدبر على جهازك.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم تطبيق وِرد موقعك الجغرافي لحساب مواقيت الصلاة واتجاه القبلة بدقة ودون اتصال بالإنترنت.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>يستخدم تطبيق وِرد الميكروفون لمسجل التلاوة الصوتي حتى تتمكن من مقارنة تلاوتك مع القارئ وحفظها محلياً.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>يحتاج تطبيق وِرد لإذن إضافة الصور لحفظ بطاقات استوديو المشاركة وإمساكية رمضان في تطبيق الصور.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -53,7 +63,57 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>book.closed.fill</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>متابعة القراءة والتلاوة</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>القرآن الكريم</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.wird.wird.shortcut.quran</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>sparkles</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>الصباح والمساء وحصن المسلم</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>الأذكار</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.wird.wird.shortcut.adhkar</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>location.north.circle.fill</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>البوصلة نحو الكعبة المشرفة</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>اتجاه القبلة</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.wird.wird.shortcut.qibla</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>circle.grid.2x2.fill</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>عداد التسبيح المحفوظ محلياً</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>المسبحة</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.wird.wird.shortcut.tasbih</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>fetch</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

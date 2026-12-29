@@ -4,8 +4,10 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/utils/wird_number_formatter.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
+import '../domain/ios_notification_window_planner.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import '../domain/prayer_repositories.dart';
@@ -316,6 +318,26 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     }
   }
 
+  /// Returns the live count of pending scheduled local notifications.
+  Future<int> getPendingNotificationCount() async {
+    try {
+      await initialize();
+      final pending = await _plugin.pendingNotificationRequests();
+      return pending.length;
+    } on Object {
+      return 0;
+    }
+  }
+
+  /// Resolves the bundled iOS `.caf` filename (`<= 29s`) for [option].
+  static String? iosSoundFileName(AdhanSoundOption option) {
+    final raw = option.rawResource;
+    if (option.isSilent || raw == null || raw.isEmpty) {
+      return null;
+    }
+    return '$raw.caf';
+  }
+
   @override
   Future<Result<int>> scheduleRollingPrayers({
     required List<DailyPrayerSchedule> schedules,
@@ -336,6 +358,16 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
       final permissions = await getPermissionStatus();
       if (!permissions.notificationsGranted) {
         return const Err<int>(NotificationFailure.permissionDenied());
+      }
+
+      if (PlatformCapabilities.currentIsIOS) {
+        return await _scheduleIosRollingWindow(
+          schedules: schedules,
+          settings: settings,
+          now: now,
+          useArabicDigits: useArabicDigits,
+          hijriOffsetDays: hijriOffsetDays,
+        );
       }
 
       final scheduleMode = permissions.exactAlarmsGranted
@@ -509,6 +541,222 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     }
   }
 
+  Future<Result<int>> _scheduleIosRollingWindow({
+    required List<DailyPrayerSchedule> schedules,
+    required PrayerSettings settings,
+    required DateTime now,
+    required bool useArabicDigits,
+    required int hijriOffsetDays,
+  }) async {
+    final candidates = <IosScheduledNotificationCandidate>[];
+    final nowUtc = now.toUtc();
+
+    if (settings.notificationsEnabled) {
+      for (var dayIndex = 0; dayIndex < schedules.length; dayIndex++) {
+        final day = schedules[dayIndex];
+        for (final prayer in PrayerType.values) {
+          final mode = settings.modeFor(prayer);
+          if (mode == PrayerNotificationMode.off) {
+            continue;
+          }
+          final prayerTime = day.timeOf(prayer);
+          final tzTime = tz.TZDateTime.from(prayerTime.toUtc(), tz.local);
+          final effectiveSound = settings.soundFor(prayer, mode);
+          final wantsAudio =
+              mode == PrayerNotificationMode.adhan ||
+              mode == PrayerNotificationMode.shortTakbir ||
+              mode == PrayerNotificationMode.calmTone;
+          final playAudio = wantsAudio && !effectiveSound.isSilent;
+          final soundFile = playAudio ? iosSoundFileName(effectiveSound) : null;
+
+          if (tzTime.toUtc().isAfter(nowUtc)) {
+            final formatted = PrayerCalculator.formatTime24(
+              prayerTime,
+              useArabicDigits: useArabicDigits,
+            );
+            candidates.add(
+              IosScheduledNotificationCandidate(
+                id: 1000 + dayIndex * 30 + prayer.index * 3,
+                priorityTier: prayer.isObligatory ? 0 : 1,
+                scheduledAt: tzTime.toUtc(),
+                title: prayer.isObligatory
+                    ? 'حان الآن وقت صلاة ${prayer.labelAr}'
+                    : 'وقت ${prayer.labelAr}',
+                body: '${day.location.cityNameAr} • الساعة $formatted',
+                payload: 'prayer:${prayer.name}',
+                category: IosNotificationCategory.prayer,
+                soundResource: soundFile,
+                playSound: playAudio,
+              ),
+            );
+          }
+
+          final reminderMins = settings.preAdhanReminderMinutes;
+          if (reminderMins > 0 && prayer.isObligatory) {
+            final reminderTime = tzTime.subtract(
+              Duration(minutes: reminderMins),
+            );
+            if (reminderTime.toUtc().isAfter(nowUtc)) {
+              final minsText = WirdNumberFormatter.formatInt(
+                reminderMins,
+                useArabicDigits: useArabicDigits,
+              );
+              candidates.add(
+                IosScheduledNotificationCandidate(
+                  id: 1000 + dayIndex * 30 + prayer.index * 3 + 1,
+                  priorityTier: 1,
+                  scheduledAt: reminderTime.toUtc(),
+                  title: 'اقترب وقت صلاة ${prayer.labelAr}',
+                  body:
+                      'تبقى $minsText دقائق على أذان ${prayer.labelAr} في ${day.location.cityNameAr}',
+                  payload: 'reminder:${prayer.name}',
+                  category: IosNotificationCategory.preAdhan,
+                  playSound: false,
+                ),
+              );
+            }
+          }
+
+          if (settings.iqamahEnabled && prayer.isObligatory) {
+            final iqamahTime = tzTime.add(
+              Duration(minutes: settings.iqamahDelayMinutes),
+            );
+            if (iqamahTime.toUtc().isAfter(nowUtc)) {
+              final iqamahMinsText = WirdNumberFormatter.formatInt(
+                settings.iqamahDelayMinutes,
+                useArabicDigits: useArabicDigits,
+              );
+              candidates.add(
+                IosScheduledNotificationCandidate(
+                  id: 1000 + dayIndex * 30 + prayer.index * 3 + 2,
+                  priorityTier: 1,
+                  scheduledAt: iqamahTime.toUtc(),
+                  title: 'إقامة صلاة ${prayer.labelAr}',
+                  body:
+                      'مضى $iqamahMinsText دقائق على أذان ${prayer.labelAr} — حان وقت الإقامة.',
+                  payload: 'iqamah:${prayer.name}',
+                  category: IosNotificationCategory.iqamah,
+                  soundResource: '$_calmSoundResource.caf',
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    if (settings.smartReminders.hasAnyEnabled && schedules.isNotEmpty) {
+      final targetTz = const PrayerCalculator().resolveLocation(
+        schedules.first.location.timezoneId,
+      );
+      final reminders = SmartRemindersPlanner.plan(
+        rollingSchedules: schedules,
+        reminders: settings.smartReminders,
+        now: now,
+        tzLocation: targetTz,
+        hijriOffsetDays: hijriOffsetDays,
+        useArabicDigits: useArabicDigits,
+      );
+      for (final entry in reminders) {
+        candidates.add(
+          IosScheduledNotificationCandidate(
+            id: entry.id,
+            priorityTier: 2,
+            scheduledAt: entry.scheduledAt.toUtc(),
+            title: entry.title,
+            body: entry.body,
+            payload: entry.routePayload,
+            category: IosNotificationCategory.smartReminder,
+            soundResource: '$_calmSoundResource.caf',
+          ),
+        );
+      }
+    }
+
+    void addDailyReminder(
+      ({bool enabled, int hour, int minute})? cfg, {
+      required int baseId,
+      required String title,
+      required String body,
+      required String payload,
+    }) {
+      if (cfg == null || !cfg.enabled) return;
+      for (var i = 0; i < 7; i++) {
+        final localCandidate = DateTime(
+          now.year,
+          now.month,
+          now.day + i,
+          cfg.hour,
+          cfg.minute,
+        );
+        if (!localCandidate.toUtc().isAfter(nowUtc)) continue;
+        candidates.add(
+          IosScheduledNotificationCandidate(
+            id: baseId + i,
+            priorityTier: 2,
+            scheduledAt: localCandidate.toUtc(),
+            title: title,
+            body: body,
+            payload: payload,
+            category: IosNotificationCategory.smartReminder,
+            soundResource: '$_calmSoundResource.caf',
+          ),
+        );
+      }
+    }
+
+    addDailyReminder(
+      _khatmahReminder,
+      baseId: _khatmahReminderBaseId,
+      title: 'ورد الختمة اليومي — وِرد',
+      body:
+          'حان وقت وردك اليومي من القرآن الكريم. افتح خطة الختمة وتابع إنجازك.',
+      payload: khatmahRoutePayload,
+    );
+    addDailyReminder(
+      _memorizationReminder,
+      baseId: _memorizationReminderBaseId,
+      title: 'مراجعة الحفظ اليومية — وِرد',
+      body: 'لديك ورد مراجعة محفوظ وفق جدول التكرار المتباعد. ابدأ الآن!',
+      payload: memorizationRoutePayload,
+    );
+    addDailyReminder(
+      _qadaReminder,
+      baseId: _qadaReminderBaseId,
+      title: 'تذكير قضاء الصيام والصلوات — وِرد',
+      body: 'تابع قضاء ما عليك من أيام الصيام أو الصلوات الفائتة بهدوء وتدرّج.',
+      payload: qadaRoutePayload,
+    );
+
+    final window = IosNotificationWindowPlanner.selectWindow(
+      candidates: candidates,
+      now: now,
+    );
+
+    for (final item in window) {
+      final tzAt = tz.TZDateTime.from(item.scheduledAt.toUtc(), tz.local);
+      final details = NotificationDetails(
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: item.playSound,
+          presentBanner: true,
+          sound: item.playSound ? item.soundResource : null,
+        ),
+      );
+      await _plugin.zonedSchedule(
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        scheduledDate: tzAt,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: item.payload,
+      );
+    }
+
+    return Success<int>(window.length);
+  }
+
   /// Builds notification details targeting the sound option's own channel ID
   /// or the dedicated vibrate-only channel when [mode] is
   /// [PrayerNotificationMode.silent].
@@ -543,6 +791,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         mode == PrayerNotificationMode.calmTone;
     final playAudio = wantsAudio && !sound.isSilent;
     final effectiveOption = playAudio ? sound : AdhanSoundOption.silent;
+    final iosSound = playAudio ? iosSoundFileName(effectiveOption) : null;
     return NotificationDetails(
       android: AndroidNotificationDetails(
         effectiveOption.channelId,
@@ -564,6 +813,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         presentAlert: true,
         presentSound: playAudio,
         presentBanner: true,
+        sound: iosSound,
       ),
     );
   }
@@ -585,6 +835,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         presentAlert: true,
         presentSound: true,
         presentBanner: true,
+        sound: '$_calmSoundResource.caf',
       ),
     );
   }
@@ -605,6 +856,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         presentAlert: true,
         presentSound: true,
         presentBanner: true,
+        sound: '$_calmSoundResource.caf',
       ),
     );
   }
@@ -737,7 +989,12 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     required AndroidScheduleMode scheduleMode,
   }) async {
     final nowUtc = now.toUtc();
-    for (var i = 0; i < 7; i++) {
+    var remaining = PlatformCapabilities.currentIsIOS
+        ? PlatformCapabilities.maxIosPendingNotifications -
+              await getPendingNotificationCount()
+        : 7;
+    if (remaining <= 0) return;
+    for (var i = 0; i < 7 && remaining > 0; i++) {
       final candidate = DateTime(
         now.year,
         now.month,
@@ -758,6 +1015,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         androidScheduleMode: scheduleMode,
         payload: khatmahRoutePayload,
       );
+      remaining--;
     }
   }
 
@@ -806,7 +1064,12 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     required AndroidScheduleMode scheduleMode,
   }) async {
     final nowUtc = now.toUtc();
-    for (var i = 0; i < 7; i++) {
+    var remaining = PlatformCapabilities.currentIsIOS
+        ? PlatformCapabilities.maxIosPendingNotifications -
+              await getPendingNotificationCount()
+        : 7;
+    if (remaining <= 0) return;
+    for (var i = 0; i < 7 && remaining > 0; i++) {
       final candidate = DateTime(
         now.year,
         now.month,
@@ -827,6 +1090,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         androidScheduleMode: scheduleMode,
         payload: memorizationRoutePayload,
       );
+      remaining--;
     }
   }
 
@@ -875,7 +1139,12 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     required AndroidScheduleMode scheduleMode,
   }) async {
     final nowUtc = now.toUtc();
-    for (var i = 0; i < 7; i++) {
+    var remaining = PlatformCapabilities.currentIsIOS
+        ? PlatformCapabilities.maxIosPendingNotifications -
+              await getPendingNotificationCount()
+        : 7;
+    if (remaining <= 0) return;
+    for (var i = 0; i < 7 && remaining > 0; i++) {
       final candidate = DateTime(
         now.year,
         now.month,
@@ -897,6 +1166,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         androidScheduleMode: scheduleMode,
         payload: qadaRoutePayload,
       );
+      remaining--;
     }
   }
 
@@ -910,6 +1180,9 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     required int hijriOffsetDays,
     required bool useArabicDigits,
   }) async {
+    if (!PlatformCapabilities.currentSupportsOngoingCountdown) {
+      return;
+    }
     try {
       await initialize();
       if (!settings.ongoingCountdownEnabled) {

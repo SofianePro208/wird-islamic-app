@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
 import '../../floating_adhkar/presentation/floating_adhkar_providers.dart';
@@ -20,7 +21,7 @@ import 'onboarding_providers.dart';
 /// 1) Welcome, theme palette & Light/Dark/System mode
 /// 2) Location (GPS or manual city) & calculation method (Algeria default)
 /// 3) Default Mushaf narration (Hafs / Warsh) & reading style (Text / Scanned)
-/// 4) Core notifications (Adhan, smart reminders, floating adhkar) with clear explanations
+/// 4) Core notifications (Adhan, smart reminders, floating adhkar on Android)
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -49,7 +50,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed &&
+        PlatformCapabilities.currentSupportsFloatingAdhkar) {
       unawaited(
         ref.read(floatingAdhkarProvider.notifier).refreshPermission().then((
           autoEnabled,
@@ -484,8 +486,10 @@ class _NotificationsStep extends ConsumerWidget {
             child: SwitchListTile(
               secondary: const Icon(Icons.notifications_active_outlined),
               title: const Text('إشعارات الأذان'),
-              subtitle: const Text(
-                'جدولة منبّهات الصلاة الدقيقة محلياً حتى عند إغلاق التطبيق.',
+              subtitle: Text(
+                PlatformCapabilities.currentIsIOS
+                    ? 'جدولة تنبيهات الصلاة محلياً بأصوات الأذان (حتى 60 تنبيهاً متجدداً تلقائياً).'
+                    : 'جدولة منبّهات الصلاة الدقيقة محلياً حتى عند إغلاق التطبيق.',
               ),
               value: settings.notificationsEnabled,
               onChanged: (enabled) async {
@@ -525,37 +529,39 @@ class _NotificationsStep extends ConsumerWidget {
               },
             ),
           ),
-          const SizedBox(height: 10),
-          Card(
-            child: SwitchListTile(
-              secondary: const Icon(Icons.layers_outlined),
-              title: const Text('الأذكار العائمة فوق التطبيقات'),
-              subtitle: const Text(
-                'يتطلب إذن «الظهور فوق التطبيقات الأخرى» لعرض بطاقة ذكر صغيرة دورياً.',
-              ),
-              value: floatingState.config.enabled,
-              onChanged: (enabled) async {
-                if (enabled && !floatingState.hasOverlayPermission) {
+          if (PlatformCapabilities.currentSupportsFloatingAdhkar) ...[
+            const SizedBox(height: 10),
+            Card(
+              child: SwitchListTile(
+                secondary: const Icon(Icons.layers_outlined),
+                title: const Text('الأذكار العائمة فوق التطبيقات'),
+                subtitle: const Text(
+                  'يتطلب إذن «الظهور فوق التطبيقات الأخرى» لعرض بطاقة ذكر صغيرة دورياً.',
+                ),
+                value: floatingState.config.enabled,
+                onChanged: (enabled) async {
+                  if (enabled && !floatingState.hasOverlayPermission) {
+                    await ref
+                        .read(floatingAdhkarProvider.notifier)
+                        .requestEnableAfterPermission();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'فعّل إذن الظهور فوق التطبيقات وستعمل الأذكار العائمة تلقائياً فور عودتك.',
+                          ),
+                        ),
+                      );
+                    }
+                    return;
+                  }
                   await ref
                       .read(floatingAdhkarProvider.notifier)
-                      .requestEnableAfterPermission();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'فعّل إذن الظهور فوق التطبيقات وستعمل الأذكار العائمة تلقائياً فور عودتك.',
-                        ),
-                      ),
-                    );
-                  }
-                  return;
-                }
-                await ref
-                    .read(floatingAdhkarProvider.notifier)
-                    .setEnabled(enabled: enabled);
-              },
+                      .setEnabled(enabled: enabled);
+                },
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

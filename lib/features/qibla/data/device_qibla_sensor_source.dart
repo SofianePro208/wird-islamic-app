@@ -1,14 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/platform/platform_capabilities.dart';
 import '../domain/qibla_entities.dart';
 import '../domain/qibla_sensor_source.dart';
 
 /// Production sensor adapter backed directly by Wird's native Android Kotlin
-/// compass (`SensorManager` + `GeomagneticField`) over [EventChannel] and
-/// [MethodChannel]. Zero third-party compass plugin dependencies.
+/// compass (`SensorManager` + `GeomagneticField`) and iOS Swift compass
+/// (`CoreLocation`) over identical [EventChannel] and [MethodChannel] names.
+/// Zero third-party compass plugin dependencies.
 class DeviceQiblaSensorSource implements QiblaSensorSource {
   DeviceQiblaSensorSource({
     required this._initialLatitude,
@@ -80,14 +81,13 @@ class DeviceQiblaSensorSource implements QiblaSensorSource {
     );
   }
 
-  /// Queries native `android.hardware.GeomagneticField` for declination & µT
-  /// intensity even when no magnetometer exists (used for digital fallback).
+  /// Queries native declination & expected Earth field (µT) info.
   Future<({double declinationDegrees, double expectedFieldUt})?>
   fetchGeomagneticInfo({
     required double latitude,
     required double longitude,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!PlatformCapabilities.currentSupportsNativeCompass) {
       return null;
     }
     try {
@@ -108,7 +108,7 @@ class DeviceQiblaSensorSource implements QiblaSensorSource {
 
   @override
   Future<QiblaSensorAvailability> checkAvailability() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!PlatformCapabilities.currentSupportsNativeCompass) {
       return QiblaSensorAvailability.unsupported;
     }
     try {
@@ -141,9 +141,7 @@ class DeviceQiblaSensorSource implements QiblaSensorSource {
 
   @override
   void updateLocation({required double latitude, required double longitude}) {
-    if (_disposed ||
-        kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android) {
+    if (_disposed || !PlatformCapabilities.currentSupportsNativeCompass) {
       return;
     }
     unawaited(
@@ -160,7 +158,7 @@ class DeviceQiblaSensorSource implements QiblaSensorSource {
     if (_disposed || _sharedSubscription != null) {
       return;
     }
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!PlatformCapabilities.currentSupportsNativeCompass) {
       return;
     }
     _sharedSubscription = _eventChannel.receiveBroadcastStream().listen(

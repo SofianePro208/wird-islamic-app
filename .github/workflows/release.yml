@@ -1,4 +1,4 @@
-name: Release Android Artifacts
+name: Release Android & iOS Artifacts
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -76,7 +76,7 @@ jobs:
       - name: Build Google Play App Bundle (AAB)
         run: flutter build appbundle --release
 
-      - name: Generate SHA256SUMS.txt
+      - name: Generate Android SHA256SUMS.txt
         run: |
           mkdir -p release_assets
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release_assets/
@@ -87,29 +87,124 @@ jobs:
           (cd release_assets && sha256sum app-* > SHA256SUMS.txt)
           cat release_assets/SHA256SUMS.txt
 
-      - name: Upload artifacts to workflow run
+      - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wird-android-release
           path: release_assets/*
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          files: |
-            release_assets/app-arm64-v8a-release.apk
-            release_assets/app-armeabi-v7a-release.apk
-            release_assets/app-x86_64-release.apk
-            release_assets/app-release.apk
-            release_assets/app-release.aab
-            release_assets/SHA256SUMS.txt
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Cleanup temporary keystore secrets
         if: always()
         run: |
           rm -f android/upload-keystore.jks android/key.properties
+
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Verify Xcode & Flutter toolchain
+        run: |
+          xcodebuild -version
+          flutter --version
+
+      - name: Install Dart & Flutter dependencies
+        run: flutter pub get
+
+      - name: Precache iOS engine, generate config & install CocoaPods
+        run: |
+          flutter precache --ios
+          flutter build ios --config-only --no-codesign
+          if [ -f ios/Podfile ]; then
+            cd ios && pod install --repo-update
+          fi
+
+      - name: Build unsigned iOS release bundle
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA & compute SHA-256
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          SAFE_TAG="${RELEASE_TAG:-dev}"
+          IPA_NAME="wird-${SAFE_TAG}-ios-unsigned.ipa"
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
+          rm -rf build/ios_ipa Payload release_ios
+          mkdir -p Payload release_ios
+          cp -R "$APP_PATH" Payload/Runner.app
+          zip -r -y "release_ios/${IPA_NAME}" Payload >/dev/null
+          rm -rf Payload
+          (cd release_ios && shasum -a 256 "${IPA_NAME}" > SHA256SUMS-ios.txt)
+          cat release_ios/SHA256SUMS-ios.txt
+          ls -lh "release_ios/${IPA_NAME}"
+
+      - name: Optional TestFlight notice when Apple secrets are configured
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+        run: |
+          if [ -n "$APPLE_CERT_P12_BASE64" ] && [ -n "$APPLE_PROVISION_PROFILE_BASE64" ] && [ -n "$ASC_API_KEY_BASE64" ]; then
+            echo "Apple distribution secrets detected; unsigned IPA built and ready for signed export / TestFlight upload."
+          else
+            echo "Apple signing secrets not configured; publishing unsigned IPA for AltStore / SideStore / Sideloadly."
+          fi
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wird-ios-release
+          path: release_ios/*
+
+  publish-release:
+    runs-on: ubuntu-latest
+    needs: [build-android, build-ios]
+    if: >-
+      always() &&
+      needs.build-android.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != '')
+
+    steps:
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: wird-android-release
+          path: release_assets
+
+      - name: Download iOS artifacts
+        if: needs.build-ios.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: wird-ios-release
+          path: release_assets
+
+      - name: Merge SHA256SUMS.txt
+        run: |
+          cd release_assets
+          if [ -f SHA256SUMS-ios.txt ]; then
+            cat SHA256SUMS-ios.txt >> SHA256SUMS.txt
+            rm -f SHA256SUMS-ios.txt
+          fi
+          cat SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: release_assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

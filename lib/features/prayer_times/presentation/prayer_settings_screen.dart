@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
@@ -416,41 +417,43 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                   },
                 ),
                 const Divider(),
-                SwitchListTile(
-                  title: Text(
-                    'إشعار العداد التنازلي الدائم للصلاة القادمة',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  subtitle: const Text(
-                    'يعرض الوقت المتبقي باستمرار في شريط الإشعارات دون صوت أو إزعاج.',
-                  ),
-                  value: settings.ongoingCountdownEnabled,
-                  onChanged: (enabled) async {
-                    final failure = await prayerNotifier
-                        .setOngoingCountdownEnabled(enabled: enabled);
-                    if (context.mounted) {
-                      _showResult(context, failure);
-                    }
-                  },
-                ),
-                if (settings.ongoingCountdownEnabled) ...[
-                  const Divider(),
+                if (PlatformCapabilities.currentSupportsOngoingCountdown) ...[
                   SwitchListTile(
                     title: Text(
-                      'إظهار التاريخ الهجري في الإشعار الدائم',
+                      'إشعار العداد التنازلي الدائم للصلاة القادمة',
                       style: theme.textTheme.titleSmall,
                     ),
-                    value: settings.ongoingCountdownShowHijri,
-                    onChanged: (show) async {
+                    subtitle: const Text(
+                      'يعرض الوقت المتبقي باستمرار في شريط الإشعارات دون صوت أو إزعاج.',
+                    ),
+                    value: settings.ongoingCountdownEnabled,
+                    onChanged: (enabled) async {
                       final failure = await prayerNotifier
-                          .setOngoingCountdownShowHijri(show: show);
+                          .setOngoingCountdownEnabled(enabled: enabled);
                       if (context.mounted) {
                         _showResult(context, failure);
                       }
                     },
                   ),
+                  if (settings.ongoingCountdownEnabled) ...[
+                    const Divider(),
+                    SwitchListTile(
+                      title: Text(
+                        'إظهار التاريخ الهجري في الإشعار الدائم',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      value: settings.ongoingCountdownShowHijri,
+                      onChanged: (show) async {
+                        final failure = await prayerNotifier
+                            .setOngoingCountdownShowHijri(show: show);
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                    ),
+                  ],
+                  const Divider(),
                 ],
-                const Divider(),
                 ListTile(
                   leading: Icon(
                     permStatus?.fullyReady == true
@@ -461,11 +464,15 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         : ext.goldAccent,
                   ),
                   title: Text(
-                    'حالة الصلاحيات (Android ${WirdNumberFormatter.formatInt(13, useArabicDigits: prefs.useArabicDigits)}+)',
+                    PlatformCapabilities.currentIsIOS
+                        ? 'حالة صلاحية الإشعارات (iOS)'
+                        : 'حالة الصلاحيات (Android ${WirdNumberFormatter.formatInt(13, useArabicDigits: prefs.useArabicDigits)}+)',
                   ),
                   subtitle: Text(
                     permStatus == null
                         ? 'جاري التحقق...'
+                        : PlatformCapabilities.currentIsIOS
+                        ? 'الإشعارات: ${permStatus.notificationsGranted ? 'مفعّلة' : 'موقوفة'} • نافذة حتى 60 تنبيهاً متجدداً'
                         : 'الإشعارات: ${permStatus.notificationsGranted ? 'مفعّلة' : 'موقوفة'}'
                               ' • المنبه الدقيق: ${permStatus.exactAlarmsGranted ? 'مفعّل' : 'مقيّد'}',
                     style: theme.textTheme.bodySmall,
@@ -478,7 +485,9 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         _showResult(
                           context,
                           failure,
-                          okText: 'تم تحديث صلاحيات الإشعارات والمنبه الدقيق.',
+                          okText: PlatformCapabilities.currentIsIOS
+                              ? 'تم تحديث صلاحية الإشعارات.'
+                              : 'تم تحديث صلاحيات الإشعارات والمنبه الدقيق.',
                         );
                       }
                     },
@@ -491,9 +500,15 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     Icons.health_and_safety_outlined,
                     color: theme.colorScheme.primary,
                   ),
-                  title: const Text('تشخيص وضمان عمل الأذان في الخلفية'),
+                  title: Text(
+                    PlatformCapabilities.currentIsIOS
+                        ? 'تشخيص الأذان والتنبيهات على iOS'
+                        : 'تشخيص وضمان عمل الأذان في الخلفية',
+                  ),
                   subtitle: Text(
-                    'فحص البطارية والمنبهات الدقيقة، إرشادات هاتفك، واختبار ${WirdNumberFormatter.formatInt(5, useArabicDigits: prefs.useArabicDigits)} ثوانٍ.',
+                    PlatformCapabilities.currentIsIOS
+                        ? 'حالة الإشعارات والموقع، نافذة الـ 60 تنبيهاً، وتجربة صوت الأذان.'
+                        : 'فحص البطارية والمنبهات الدقيقة، إرشادات هاتفك، واختبار ${WirdNumberFormatter.formatInt(5, useArabicDigits: prefs.useArabicDigits)} ثوانٍ.',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.adhanDiagnostics),
@@ -582,19 +597,21 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     ),
                   ),
                 ],
-                const Divider(),
-                ListTile(
-                  leading: Icon(
-                    Icons.do_not_disturb_on_outlined,
-                    color: theme.colorScheme.primary,
+                if (PlatformCapabilities.currentSupportsMosqueAutoDnd) ...[
+                  const Divider(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.do_not_disturb_on_outlined,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('الوضع الصامت التلقائي للمسجد'),
+                    subtitle: const Text(
+                      'تفعيل عدم الإزعاج أثناء الصلاة واستعادة الرنين تلقائياً بعد المدة.',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.mosqueDnd),
                   ),
-                  title: const Text('الوضع الصامت التلقائي للمسجد'),
-                  subtitle: const Text(
-                    'تفعيل عدم الإزعاج أثناء الصلاة واستعادة الرنين تلقائياً بعد المدة.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.mosqueDnd),
-                ),
+                ],
                 const Divider(),
                 ListTile(
                   leading: Icon(

@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_constants.dart';
+import '../core/platform/platform_capabilities.dart';
 import '../core/providers/core_providers.dart';
 import '../features/backup/data/auto_backup_service.dart';
 import '../features/backup/data/backup_service.dart';
@@ -16,8 +16,11 @@ import '../features/widgets_studio/presentation/widget_studio_providers.dart';
 import 'router/app_router.dart';
 import 'theme/wird_theme.dart';
 
-/// Fetches Android 12+ Material You primary accent color (null on older devices).
+/// Fetches Android 12+ Material You primary accent color (null on older devices or iOS).
 final materialYouSeedProvider = FutureProvider<int?>((ref) {
+  if (!PlatformCapabilities.currentSupportsMaterialYou) {
+    return Future<int?>.value();
+  }
   return ref.watch(wirdPlatformBridgeProvider).getMaterialYouSeedColor();
 });
 
@@ -45,7 +48,7 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_consumeInitialRoute());
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (PlatformCapabilities.currentSupportsHomeWidgets) {
         unawaited(syncExtraWidgetsFromWidgetRef(ref));
       }
       if (!ref.read(onboardingCompletedProvider)) {
@@ -78,6 +81,11 @@ class _WirdAppState extends ConsumerState<WirdApp> with WidgetsBindingObserver {
       lockNotifier.markBackgrounded(now);
     } else if (state == AppLifecycleState.resumed) {
       lockNotifier.handleResumed(now);
+      if (PlatformCapabilities.currentIsIOS) {
+        unawaited(
+          ref.read(prayerTimesProvider.notifier).rescheduleNotifications(),
+        );
+      }
     }
   }
 

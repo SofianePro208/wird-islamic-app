@@ -152,8 +152,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Phase 23 — Version & Native Kotlin Compass', () {
-    test('appVersion is 3.7.0 and true_compass is removed', () {
-      expect(AppConstants.appVersion, '3.7.0');
+    test('appVersion is 4.0.0 and true_compass is removed', () {
+      expect(AppConstants.appVersion, '4.0.0');
       final pubspec = File('pubspec.yaml').readAsStringSync();
       expect(pubspec.contains('true_compass'), isFalse);
       final proguard = File('android/app/proguard-rules.pro')

@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../domain/share_card_entities.dart';
@@ -145,7 +146,9 @@ class _ShareCardStudioViewState extends ConsumerState<ShareCardStudioView> {
         SnackBar(
           content: Text(
             saved
-                ? 'تم حفظ البطاقة بدقة عالية في الاستوديو (Pictures/Wird).'
+                ? (PlatformCapabilities.currentIsIOS
+                      ? 'تم حفظ البطاقة بدقة عالية في تطبيق الصور (Photos).'
+                      : 'تم حفظ البطاقة بدقة عالية في الاستوديو (Pictures/Wird).')
                 : 'تم إلغاء الحفظ أو تعذّر الوصول إلى الاستوديو.',
           ),
         ),

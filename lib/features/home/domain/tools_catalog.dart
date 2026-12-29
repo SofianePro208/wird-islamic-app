@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 
 /// Four clean top-level buckets organizing the Home Tools & Library portal.
@@ -27,6 +28,7 @@ final class AppToolEntry {
     required this.category,
     required this.icon,
     this.isTabRoute = false,
+    this.androidOnly = false,
     this.keywords = '',
   });
 
@@ -38,6 +40,7 @@ final class AppToolEntry {
   final ToolCategory category;
   final IconData icon;
   final bool isTabRoute;
+  final bool androidOnly;
   final String keywords;
 
   bool matchesNormalized(String normalizedQuery) {
@@ -260,16 +263,18 @@ abstract final class ToolsCatalog {
       route: AppRoutes.floatingAdhkar,
       category: ToolCategory.toolsAndCustomize,
       icon: Icons.layers_outlined,
+      androidOnly: true,
       keywords: 'اذكار عائمة فوق التطبيقات',
     ),
     AppToolEntry(
       id: 'widget_studio',
       titleAr: 'استوديو تخصيص الويدجت',
-      subtitleAr: 'تحكّم بألوان وشفافية الويدجت الـ 6 مع معاينة حية',
+      subtitleAr: 'تحكّم بألوان وشفافية الويدجت الـ 8 مع معاينة حية',
       badgeLabel: 'أداة',
       route: AppRoutes.widgetStudio,
       category: ToolCategory.toolsAndCustomize,
       icon: Icons.widgets_outlined,
+      androidOnly: true,
       keywords: 'ويدجت شاشة رئيسية شفافية الوان',
     ),
     AppToolEntry(
@@ -280,6 +285,7 @@ abstract final class ToolsCatalog {
       route: AppRoutes.mosqueDnd,
       category: ToolCategory.toolsAndCustomize,
       icon: Icons.do_not_disturb_on_outlined,
+      androidOnly: true,
       keywords: 'صامت مسجد عدم ازعاج dnd',
     ),
     AppToolEntry(
@@ -315,7 +321,8 @@ abstract final class ToolsCatalog {
     AppToolEntry(
       id: 'senior_settings',
       titleAr: 'وضع كبار السن والثيمات',
-      subtitleAr: 'واجهة كبيرة عالية التباين، Material You، وإعدادات الخطوط',
+      subtitleAr:
+          'واجهة كبيرة عالية التباين، الثيمات الثمانية، وإعدادات الخطوط',
       badgeLabel: 'تخصيص',
       route: AppRoutes.settings,
       category: ToolCategory.toolsAndCustomize,
@@ -325,8 +332,12 @@ abstract final class ToolsCatalog {
     ),
   ];
 
+  static List<AppToolEntry> get available => all
+      .where((t) => !t.androidOnly || PlatformCapabilities.currentIsAndroid)
+      .toList(growable: false);
+
   static AppToolEntry? byId(String id) {
-    for (final entry in all) {
+    for (final entry in available) {
       if (entry.id == id) {
         return entry;
       }
@@ -335,5 +346,5 @@ abstract final class ToolsCatalog {
   }
 
   static List<AppToolEntry> byCategory(ToolCategory category) =>
-      all.where((t) => t.category == category).toList(growable: false);
+      available.where((t) => t.category == category).toList(growable: false);
 }

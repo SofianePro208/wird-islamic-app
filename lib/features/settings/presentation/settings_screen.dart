@@ -8,6 +8,7 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/platform/platform_capabilities.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
@@ -46,7 +47,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed &&
+        PlatformCapabilities.currentSupportsFloatingAdhkar) {
       unawaited(
         ref.read(floatingAdhkarProvider.notifier).refreshPermission().then((
           autoEnabled,
@@ -284,28 +286,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     padding: EdgeInsets.symmetric(vertical: 10),
                     child: Divider(),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: Icon(
-                      Icons.color_lens_outlined,
-                      color: theme.colorScheme.primary,
+                  if (PlatformCapabilities.currentSupportsMaterialYou)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: Icon(
+                        Icons.color_lens_outlined,
+                        color: theme.colorScheme.primary,
+                      ),
+                      title: const Text(
+                        'ألوان الجهاز الديناميكية (Material You)',
+                      ),
+                      subtitle: const Text(
+                        'يتكيّف تلقائياً مع خلفية Android 12+ ويعود للثيم المختار على الأجهزة الأقدم',
+                      ),
+                      value: prefs.useDynamicColor,
+                      onChanged: (enabled) async {
+                        final failure = await notifier.setUseDynamicColor(
+                          enabled: enabled,
+                        );
+                        if (context.mounted) {
+                          _showFailureIfAny(context, failure);
+                        }
+                      },
                     ),
-                    title: const Text(
-                      'ألوان الجهاز الديناميكية (Material You)',
-                    ),
-                    subtitle: const Text(
-                      'يتكيّف تلقائياً مع خلفية Android 12+ ويعود للثيم المختار على الأجهزة الأقدم',
-                    ),
-                    value: prefs.useDynamicColor,
-                    onChanged: (enabled) async {
-                      final failure = await notifier.setUseDynamicColor(
-                        enabled: enabled,
-                      );
-                      if (context.mounted) {
-                        _showFailureIfAny(context, failure);
-                      }
-                    },
-                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: Icon(
@@ -448,9 +451,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     Icons.health_and_safety_outlined,
                     color: theme.colorScheme.primary,
                   ),
-                  title: const Text('تشخيص وضمان عمل الأذان في الخلفية'),
-                  subtitle: const Text(
-                    'تحسين البطارية، المنبهات الدقيقة، وإرشادات الشركة المصنّعة',
+                  title: Text(
+                    PlatformCapabilities.currentIsIOS
+                        ? 'تشخيص الأذان والتنبيهات على iOS'
+                        : 'تشخيص وضمان عمل الأذان في الخلفية',
+                  ),
+                  subtitle: Text(
+                    PlatformCapabilities.currentIsIOS
+                        ? 'حالة الإشعارات والموقع، نافذة الـ 60 تنبيهاً، وتجربة صوت الأذان'
+                        : 'تحسين البطارية، المنبهات الدقيقة، وإرشادات الشركة المصنّعة',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.adhanDiagnostics),
@@ -704,36 +713,46 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             ),
           ),
           const SizedBox(height: 22),
-          const WirdSectionHeader(title: 'الأذكار العائمة والويدجت'),
+          WirdSectionHeader(
+            title:
+                (PlatformCapabilities.currentSupportsFloatingAdhkar ||
+                    PlatformCapabilities.currentSupportsHomeWidgets)
+                ? 'الأذكار العائمة والويدجت'
+                : 'رمضان والقضاء والخصوصية',
+          ),
           Card(
             child: Column(
               children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.layers_outlined,
-                    color: theme.colorScheme.primary,
+                if (PlatformCapabilities.currentSupportsFloatingAdhkar) ...[
+                  ListTile(
+                    leading: Icon(
+                      Icons.layers_outlined,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('الأذكار العائمة فوق التطبيقات'),
+                    subtitle: const Text(
+                      'بطاقة ذكر هادئة ودورية مع ساعات الهدوء والمعاينة',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.floatingAdhkar),
                   ),
-                  title: const Text('الأذكار العائمة فوق التطبيقات'),
-                  subtitle: const Text(
-                    'بطاقة ذكر هادئة ودورية مع ساعات الهدوء والمعاينة',
+                  const Divider(),
+                ],
+                if (PlatformCapabilities.currentSupportsHomeWidgets) ...[
+                  ListTile(
+                    leading: Icon(
+                      Icons.widgets_outlined,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: const Text('استوديو تخصيص الويدجت'),
+                    subtitle: const Text(
+                      'تحكم في ألوان وشفافية الويدجت الـ 8 مع معاينة حية',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.widgetStudio),
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.floatingAdhkar),
-                ),
-                const Divider(),
-                ListTile(
-                  leading: Icon(
-                    Icons.widgets_outlined,
-                    color: theme.colorScheme.primary,
-                  ),
-                  title: const Text('استوديو تخصيص الويدجت'),
-                  subtitle: const Text(
-                    'تحكم في ألوان وشفافية الويدجت الـ 6 مع معاينة حية',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.widgetStudio),
-                ),
-                const Divider(),
+                  const Divider(),
+                ],
                 ListTile(
                   leading: Icon(
                     Icons.nights_stay_outlined,

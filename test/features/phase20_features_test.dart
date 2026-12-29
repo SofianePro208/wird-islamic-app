@@ -515,7 +515,7 @@ void main() {
       for (final cat in ToolCategory.values) {
         expect(ToolsCatalog.byCategory(cat), isNotEmpty);
       }
-      expect(AppConstants.appVersion, '3.7.0');
+      expect(AppConstants.appVersion, '4.0.0');
     });
   });
 

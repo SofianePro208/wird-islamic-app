@@ -6,15 +6,22 @@ import '../../../features/prayer_times/domain/adhan_diagnostics_entities.dart';
 import '../../../features/prayer_times/domain/prayer_calculator.dart';
 import '../../../features/prayer_times/domain/prayer_entities.dart';
 import '../utils/wird_number_formatter.dart';
+import 'platform_capabilities.dart';
 
 /// Safe MethodChannel bridge connecting Flutter with Wird's native Android
-/// home-screen widgets, deep-link launch intents, and `res/raw/` audio preview.
+/// (Kotlin) and iOS (Swift) handlers for deep links, Adhan previews, screen
+/// wake-lock, gallery saves, maps, Arabic TTS, and Android-only widgets/DND.
 final class WirdPlatformBridge {
   WirdPlatformBridge({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel(channelName);
 
   static const String channelName = 'com.wird.wird/platform';
   final MethodChannel _channel;
+
+  bool get _supportsMobileNative =>
+      !kIsWeb &&
+      (PlatformCapabilities.currentIsAndroid ||
+          PlatformCapabilities.currentIsIOS);
 
   void Function(String route)? _deepLinkHandler;
   void Function(String recordingId)? _recorderCompleteHandler;
@@ -59,7 +66,7 @@ final class WirdPlatformBridge {
   }
 
   Future<String?> takeLaunchRoute() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return null;
     }
     try {
@@ -74,7 +81,7 @@ final class WirdPlatformBridge {
   }
 
   Future<bool> playAdhanPreview(String rawResourceName) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -89,7 +96,7 @@ final class WirdPlatformBridge {
   }
 
   Future<void> stopAdhanPreview() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return;
     }
     try {
@@ -99,9 +106,10 @@ final class WirdPlatformBridge {
     }
   }
 
-  /// Toggles Android `FLAG_KEEP_SCREEN_ON` safely during Mushaf recitation.
+  /// Toggles keep-screen-on (`FLAG_KEEP_SCREEN_ON` / `isIdleTimerDisabled`)
+  /// safely during Mushaf recitation.
   Future<void> setKeepScreenOn({required bool enabled}) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return;
     }
     try {
@@ -457,7 +465,7 @@ final class WirdPlatformBridge {
     required double latitude,
     required double longitude,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -471,9 +479,9 @@ final class WirdPlatformBridge {
     }
   }
 
-  /// Checks whether an Android system Arabic Text-To-Speech voice is available.
+  /// Checks whether a system Arabic Text-To-Speech voice is available.
   Future<bool> isArabicTtsAvailable() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -483,9 +491,9 @@ final class WirdPlatformBridge {
     }
   }
 
-  /// Speaks [text] using Android's system Arabic TTS engine.
+  /// Speaks [text] using the system Arabic TTS engine (`TextToSpeech` / `AVSpeechSynthesizer`).
   Future<bool> speakArabic(String text, {double rate = 0.9}) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -501,7 +509,7 @@ final class WirdPlatformBridge {
 
   /// Stops any active Arabic TTS utterance safely.
   Future<void> stopArabicTts() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return;
     }
     try {
@@ -512,7 +520,7 @@ final class WirdPlatformBridge {
   }
 
   /// Returns Android 12+ Material You primary accent ARGB color, or `null`
-  /// on Android < 12 or unsupported platforms for graceful theme fallback.
+  /// on Android < 12, iOS, or unsupported platforms for graceful theme fallback.
   Future<int?> getMaterialYouSeedColor() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return null;
@@ -570,7 +578,7 @@ final class WirdPlatformBridge {
   }
 
   Future<bool> openNotificationSettings() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -582,7 +590,7 @@ final class WirdPlatformBridge {
   }
 
   Future<bool> openAppDetailsSettings() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {
@@ -593,13 +601,13 @@ final class WirdPlatformBridge {
     }
   }
 
-  /// Saves PNG image bytes into Android MediaStore (`Pictures/Wird`) on API 29+
-  /// without requiring legacy storage permissions.
+  /// Saves PNG image bytes into Android MediaStore (`Pictures/Wird`) or iOS
+  /// Photos library (`PHPhotoLibrary`) without requiring legacy storage access.
   Future<bool> saveImageToGallery({
     required String fileName,
     required Uint8List bytes,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (!_supportsMobileNative) {
       return false;
     }
     try {

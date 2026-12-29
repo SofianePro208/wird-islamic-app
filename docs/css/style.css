@@ -1390,6 +1390,10 @@ button {
     grid-template-columns: repeat(2, 1fr);
   }
 
+  .download-grid.download-grid-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
   .install-steps {
     grid-template-columns: repeat(3, 1fr);
   }

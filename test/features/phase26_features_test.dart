@@ -35,10 +35,10 @@ void main() {
   });
 
   group('Phase 26 — Version & Bundled Fonts / XML Resources', () {
-    test('version is 3.7.0+370 and both calligraphic fonts exist', () {
-      expect(AppConstants.appVersion, '3.7.0');
+    test('version is 4.0.0+400 and both calligraphic fonts exist', () {
+      expect(AppConstants.appVersion, '4.0.0');
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 3.7.0+370'));
+      expect(pubspec, contains('version: 4.0.0+400'));
       expect(pubspec, contains('family: BebasNeue'));
       expect(pubspec, contains('family: ArefRuqaa'));
       expect(

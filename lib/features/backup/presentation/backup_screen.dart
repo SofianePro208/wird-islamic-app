@@ -425,7 +425,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'تُصدَّر بياناتك في ملف JSON موثّق ببصمة SHA-256، ولا تُرفع إلى أي خادم خارجي. تُفحص سلامة الملف تماماً قبل استبدال أي بيانات.',
+                  'تُصدَّر بياناتك في ملف JSON موثّق ببصمة SHA-256، ولا تُرفع إلى أي خادم خارجي. على iOS يمكنك حفظ الملف أو استيراده عبر تطبيق «الملفات» (Files) وميزة المشاركة.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.9),
                     height: 1.6,
