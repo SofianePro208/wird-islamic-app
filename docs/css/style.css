@@ -1114,53 +1114,8 @@ button {
   flex: 1;
 }
 
-.dl-meta-bar {
-  margin-top: 18px;
-  padding: 16px 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 0.9rem;
-}
-
-.dl-links-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.text-link {
-  color: var(--accent);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-theme="dark"] .text-link {
-  color: var(--gold-300);
-}
-
-.text-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.checksum-box {
-  direction: ltr;
-  unicode-bidi: isolate;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.78rem;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
+.dl-card .btn {
+  margin-top: auto;
 }
 
 .install-steps {
@@ -1413,7 +1368,7 @@ button {
   }
 
   .footer-grid {
-    grid-template-columns: 1.5fr 1fr 1fr;
+    grid-template-columns: 1.8fr 1fr;
   }
 }
 

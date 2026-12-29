@@ -1,12 +1,13 @@
 (() => {
   'use strict';
 
-  const REPO = 'SofianePro208/wird-islamic-app';
-  const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-  const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases/latest`;
-  const ALL_RELEASES_URL = `https://github.com/${REPO}/releases`;
+  const LATEST_API_URL = 'https://api.github.com/repos/SofianePro208/wird-islamic-app/releases/latest';
+  const DIRECT_BASE_URL = 'https://github.com/SofianePro208/wird-islamic-app/releases/latest/download';
+  const DIRECT_ARM64_URL = `${DIRECT_BASE_URL}/app-arm64-v8a-release.apk`;
+  const DIRECT_UNIVERSAL_URL = `${DIRECT_BASE_URL}/app-release.apk`;
+  const DIRECT_IOS_FALLBACK_URL = `${DIRECT_BASE_URL}/wird-v4.0.0-ios-unsigned.ipa`;
   const THEME_STORAGE_KEY = 'wird_site_theme';
-  const RELEASE_CACHE_KEY = 'wird_latest_release_v1';
+  const RELEASE_CACHE_KEY = 'wird_latest_release_v2';
   const RELEASE_CACHE_TTL_MS = 10 * 60 * 1000;
 
   // Enforce Western digits (0123456789) everywhere.
@@ -192,7 +193,6 @@
     const clockEl = document.getElementById('mock-statusbar-time');
     if (!card || !nameEl || !countdownEl) return;
 
-    // Representative Algiers schedule for visual preview inside phone mockup.
     const schedule = [
       { key: 'fajr', label: 'الفجر', hour: 6, min: 12 },
       { key: 'dhuhr', label: 'الظهر', hour: 12, min: 52 },
@@ -247,7 +247,7 @@
     window.setInterval(update, 1000);
   }
 
-  // Dynamic GitHub Release loader with safe caching & fallback
+  // Background loader fetching latest version & direct file URLs only (never links to web pages)
   function readCachedRelease() {
     try {
       const raw = sessionStorage.getItem(RELEASE_CACHE_KEY);
@@ -268,6 +268,25 @@
     }
   }
 
+  function appendLtrSpan(parent, text) {
+    const span = document.createElement('span');
+    span.className = 'ltr-inline';
+    span.textContent = text;
+    parent.appendChild(span);
+  }
+
+  function applyDirectFallbackLinks() {
+    document.querySelectorAll('[data-dl="arm64"]').forEach((el) => {
+      el.setAttribute('href', DIRECT_ARM64_URL);
+    });
+    document.querySelectorAll('[data-dl="universal"]').forEach((el) => {
+      el.setAttribute('href', DIRECT_UNIVERSAL_URL);
+    });
+    document.querySelectorAll('[data-dl="ios"]').forEach((el) => {
+      el.setAttribute('href', DIRECT_IOS_FALLBACK_URL);
+    });
+  }
+
   function applyReleaseData(release) {
     if (!release || !release.tag_name) return;
 
@@ -278,27 +297,19 @@
     const arm64 = assets.find((a) => a.name === 'app-arm64-v8a-release.apk');
     const universal = assets.find((a) => a.name === 'app-release.apk');
     const iosIpa = assets.find((a) => typeof a.name === 'string' && a.name.toLowerCase().endsWith('.ipa'));
-    const checksums = assets.find((a) => a.name === 'SHA256SUMS.txt');
 
     const versionBadge = document.getElementById('release-version-badge');
     if (versionBadge) versionBadge.textContent = version;
 
-    function appendLtrSpan(parent, text) {
-      const span = document.createElement('span');
-      span.className = 'ltr-inline';
-      span.textContent = text;
-      parent.appendChild(span);
-    }
-
     const dateEl = document.getElementById('release-date');
     if (dateEl && published) {
-      dateEl.textContent = 'نُشر في ';
+      dateEl.textContent = 'تحديث ';
       appendLtrSpan(dateEl, published);
     }
 
     const dlVersion = document.getElementById('dl-version-label');
     if (dlVersion) {
-      dlVersion.textContent = 'أحدث إصدار: ';
+      dlVersion.textContent = 'أحدث نسخة: ';
       appendLtrSpan(dlVersion, version);
       if (published) {
         dlVersion.appendChild(document.createTextNode(' ('));
@@ -311,11 +322,9 @@
     const uniSizeText = universal ? formatWesternMB(universal.size) : null;
     const iosSizeText = iosIpa ? formatWesternMB(iosIpa.size) : null;
 
-    if (arm64 && arm64.browser_download_url) {
-      document.querySelectorAll('[data-dl="arm64"]').forEach((el) => {
-        el.setAttribute('href', arm64.browser_download_url);
-      });
-    }
+    document.querySelectorAll('[data-dl="arm64"]').forEach((el) => {
+      el.setAttribute('href', (arm64 && arm64.browser_download_url) || DIRECT_ARM64_URL);
+    });
 
     if (armSizeText) {
       document.querySelectorAll('[data-size="arm64"]').forEach((el) => {
@@ -325,50 +334,35 @@
       if (statSize) statSize.textContent = `~${Math.round(arm64.size / (1024 * 1024))} MB`;
       const heroSub = document.getElementById('hero-dl-subtext');
       if (heroSub) {
-        heroSub.textContent = 'المُوصى به • ';
+        heroSub.textContent = 'تحميل مباشر • ';
         appendLtrSpan(heroSub, version);
         heroSub.appendChild(document.createTextNode(' • '));
         appendLtrSpan(heroSub, armSizeText);
       }
     }
 
-    if (universal && universal.browser_download_url) {
-      document.querySelectorAll('[data-dl="universal"]').forEach((el) => {
-        el.setAttribute('href', universal.browser_download_url);
-      });
-    }
+    document.querySelectorAll('[data-dl="universal"]').forEach((el) => {
+      el.setAttribute('href', (universal && universal.browser_download_url) || DIRECT_UNIVERSAL_URL);
+    });
     if (uniSizeText) {
       document.querySelectorAll('[data-size="universal"]').forEach((el) => {
         el.textContent = uniSizeText;
       });
     }
 
-    if (iosIpa && iosIpa.browser_download_url) {
-      document.querySelectorAll('[data-dl="ios"]').forEach((el) => {
-        el.setAttribute('href', iosIpa.browser_download_url);
-      });
-    }
+    document.querySelectorAll('[data-dl="ios"]').forEach((el) => {
+      el.setAttribute('href', (iosIpa && iosIpa.browser_download_url) || DIRECT_IOS_FALLBACK_URL);
+    });
     if (iosSizeText) {
       document.querySelectorAll('[data-size="ios"]').forEach((el) => {
         el.textContent = iosSizeText;
       });
     }
-
-    if (checksums && checksums.browser_download_url) {
-      document.querySelectorAll('[data-dl="checksums"]').forEach((el) => {
-        el.setAttribute('href', checksums.browser_download_url);
-      });
-    }
-
-    document.querySelectorAll('[data-dl="latest-page"]').forEach((el) => {
-      el.setAttribute('href', release.html_url || FALLBACK_RELEASE_URL);
-    });
-    document.querySelectorAll('[data-dl="all-releases"]').forEach((el) => {
-      el.setAttribute('href', ALL_RELEASES_URL);
-    });
   }
 
   async function initLatestRelease() {
+    applyDirectFallbackLinks();
+
     const cached = readCachedRelease();
     if (cached) {
       applyReleaseData(cached);
@@ -379,10 +373,7 @@
     const timer = window.setTimeout(() => controller.abort(), 7000);
 
     try {
-      const res = await fetch(LATEST_API_URL, {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: controller.signal,
-      });
+      const res = await fetch(LATEST_API_URL, { signal: controller.signal });
       window.clearTimeout(timer);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -390,11 +381,7 @@
       applyReleaseData(data);
     } catch {
       window.clearTimeout(timer);
-      // Graceful fallback keeps every download link working via releases/latest.
-      const note = document.getElementById('release-status-note');
-      if (note) {
-        note.textContent = 'تتم الإحالة حالياً إلى صفحة أحدث إصدار على GitHub للتحميل المباشر.';
-      }
+      applyDirectFallbackLinks();
     }
   }
 
@@ -416,14 +403,14 @@
     return ok;
   }
 
-  function initShareAndCopy() {
+  function initShare() {
     const shareBtns = document.querySelectorAll('[data-action="share"]');
     shareBtns.forEach((btn) => {
       btn.addEventListener('click', async () => {
         const shareUrl = window.location.href.split('#')[0];
         const shareData = {
-          title: 'تطبيق وِرد — تطبيق إسلامي شامل',
-          text: 'وِرد: قرآن كريم، مواقيت صلاة دقيقة، قبلة، وأذكار — 100% بدون إنترنت وبلا إعلانات.',
+          title: 'تطبيق وِرد — تطبيق إسلامي شامل لنظامي Android و iOS',
+          text: 'وِرد: قرآن كريم، مواقيت صلاة دقيقة، 8 ويدجت قابلة للتخصيص، قبلة، وأذكار — 100% بدون إنترنت وبلا إعلانات.',
           url: shareUrl,
         };
         if (navigator.share) {
@@ -442,18 +429,6 @@
         }
       });
     });
-
-    const copyShaBtn = document.getElementById('copy-sha-cmd');
-    if (copyShaBtn) {
-      copyShaBtn.addEventListener('click', async () => {
-        try {
-          await copyText('sha256sum -c SHA256SUMS.txt');
-          showToast('تم نسخ أمر التحقق من بصمة الملف.');
-        } catch {
-          showToast('تعذّر نسخ الأمر تلقائياً.');
-        }
-      });
-    }
   }
 
   function initYear() {
@@ -470,7 +445,7 @@
     initFaq();
     initReveal();
     initMockupClock();
-    initShareAndCopy();
+    initShare();
     initYear();
     initLatestRelease();
   });
