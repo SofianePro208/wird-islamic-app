@@ -7,21 +7,48 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing or new tag name for manual release build'
+        description: 'Existing or new tag name for release publish/update (e.g., v4.0.0 or v4.0.1)'
         required: false
         type: string
+      ref:
+        description: 'Optional git ref (tag/branch/SHA) to build from (leave empty for current ref)'
+        required: false
+        type: string
+      build_android:
+        description: 'Build Android APKs and AAB'
+        required: false
+        default: true
+        type: boolean
+      build_ios:
+        description: 'Build unsigned iOS IPA'
+        required: false
+        default: true
+        type: boolean
+      macos_runner:
+        description: 'macOS runner label for build-ios (macos-15-intel avoids arm64 capacity shortage)'
+        required: false
+        default: 'macos-15-intel'
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-15
+          - macos-latest
 
 permissions:
   contents: write
 
 jobs:
   build-android:
+    if: github.event_name != 'workflow_dispatch' || inputs.build_android != false
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -99,18 +126,41 @@ jobs:
           rm -f android/upload-keystore.jks android/key.properties
 
   build-ios:
-    runs-on: macos-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.build_ios != false
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.macos_runner) || 'macos-15-intel' }}
     timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
+          cache-key: 'flutter-:os:-:channel:-:version:-:arch:-:hash:'
+
+      - name: Cache Dart pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Cache CocoaPods specs and pods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/.cocoapods/repos
+            ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile', 'ios/Podfile.lock', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
 
       - name: Verify Xcode & Flutter toolchain
         run: |
@@ -125,7 +175,11 @@ jobs:
           flutter precache --ios
           flutter build ios --config-only --no-codesign
           if [ -f ios/Podfile ]; then
-            cd ios && pod install --repo-update
+            cd ios
+            if ! pod install; then
+              echo "pod install failed; retrying with --repo-update..."
+              pod install --repo-update
+            fi
           fi
 
       - name: Build unsigned iOS release bundle
@@ -172,11 +226,15 @@ jobs:
     needs: [build-android, build-ios]
     if: >-
       always() &&
-      needs.build-android.result == 'success' &&
+      (needs.build-android.result == 'success' || needs.build-ios.result == 'success') &&
       (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != '')
 
     steps:
+      - name: Prepare release_assets directory
+        run: mkdir -p release_assets
+
       - name: Download Android artifacts
+        if: needs.build-android.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: wird-android-release
@@ -184,27 +242,40 @@ jobs:
 
       - name: Download iOS artifacts
         if: needs.build-ios.result == 'success'
-        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: wird-ios-release
           path: release_assets
 
       - name: Merge SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          ANDROID_BUILT: ${{ needs.build-android.result }}
         run: |
+          set -euo pipefail
           cd release_assets
+          if [ "$ANDROID_BUILT" != "success" ] && [ -f SHA256SUMS-ios.txt ]; then
+            if gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern SHA256SUMS.txt --output SHA256SUMS.existing.txt 2>/dev/null; then
+              IPA_FILE="$(awk '{print $2}' SHA256SUMS-ios.txt | head -n1)"
+              grep -vF "${IPA_FILE}" SHA256SUMS.existing.txt > SHA256SUMS.txt || true
+              rm -f SHA256SUMS.existing.txt
+            fi
+          fi
           if [ -f SHA256SUMS-ios.txt ]; then
             cat SHA256SUMS-ios.txt >> SHA256SUMS.txt
             rm -f SHA256SUMS-ios.txt
           fi
-          cat SHA256SUMS.txt
+          if [ -f SHA256SUMS.txt ]; then
+            cat SHA256SUMS.txt
+          fi
           ls -lh
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
+          generate_release_notes: ${{ github.event_name != 'workflow_dispatch' || needs.build-android.result == 'success' }}
           files: release_assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
