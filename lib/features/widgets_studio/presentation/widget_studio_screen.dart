@@ -8,6 +8,7 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
 import '../domain/widget_style_entities.dart';
+import 'calligraphic_widget_section.dart';
 import 'widget_studio_providers.dart';
 
 /// Interactive Widget Customization Studio letting users tune background color,
@@ -549,12 +550,15 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
               label: const Text('تطبيق على الويدجت'),
             ),
           ),
+          const SizedBox(height: 22),
+          const CalligraphicWidgetStudioSection(),
           const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
-                'الويدجت المتوفرة لإضافتها من الشاشة الرئيسية لهاتفك:\n'
+                'الويدجت المتوفرة لإضافتها من الشاشة الرئيسية لهاتفك (8 ويدجت):\n'
+                '• المواقيت والساعة الخطّية (شفاف) • الآية الخطّية التفاعلية (شفاف)\n'
                 '• الصلاة القادمة (مدمج) • مواقيت اليوم والتاريخ (موسّع)\n'
                 '• آية اليوم • أذكار متجددة • التقويم الهجري والمناسبة • تقدم الختمة اليومية',
                 style: theme.textTheme.bodySmall,

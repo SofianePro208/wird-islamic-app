@@ -147,6 +147,8 @@ final class WirdPlatformBridge {
     required List<DailyPrayerSchedule> schedules,
     required int hijriOffsetDays,
     required bool useArabicDigits,
+    bool iqamahEnabled = false,
+    int iqamahDelayMinutes = 10,
   }) async {
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.android ||
@@ -158,6 +160,8 @@ final class WirdPlatformBridge {
         schedules: schedules,
         hijriOffsetDays: hijriOffsetDays,
         useArabicDigits: useArabicDigits,
+        iqamahEnabled: iqamahEnabled,
+        iqamahDelayMinutes: iqamahDelayMinutes,
       );
       await _channel.invokeMethod<void>('updateHomeWidgets', payload);
     } on Object {
@@ -170,6 +174,8 @@ final class WirdPlatformBridge {
     required List<DailyPrayerSchedule> schedules,
     required int hijriOffsetDays,
     required bool useArabicDigits,
+    bool iqamahEnabled = false,
+    int iqamahDelayMinutes = 10,
   }) {
     final city = schedules.first.location.cityNameAr;
     final dayEntries = <Map<String, Object>>[];
@@ -195,6 +201,25 @@ final class WirdPlatformBridge {
         'EEEE d MMMM yyyy',
         useArabicDigits: useArabicDigits,
       );
+      final weekdayPlain = WirdNumberFormatter.formatDate(
+        day.date,
+        'EEEE',
+        useArabicDigits: useArabicDigits,
+      );
+      final gregCompact = WirdNumberFormatter.formatDate(
+        day.date,
+        'dd MMMM yyyy',
+        useArabicDigits: useArabicDigits,
+      );
+      final hijriDayText = WirdNumberFormatter.formatInt(
+        hijri.day,
+        useArabicDigits: useArabicDigits,
+      ).padLeft(2, useArabicDigits ? '٠' : '0');
+      final hijriYearText = WirdNumberFormatter.formatInt(
+        hijri.year,
+        useArabicDigits: useArabicDigits,
+      );
+      final hijriCompact = '$hijriDayText ${hijri.monthNameAr} $hijriYearText';
       final dateKey =
           '${day.date.year.toString().padLeft(4, '0')}-${day.date.month.toString().padLeft(2, '0')}-${day.date.day.toString().padLeft(2, '0')}';
 
@@ -211,11 +236,28 @@ final class WirdPlatformBridge {
           },
       ];
 
+      final allPrayersJson = <Map<String, Object>>[
+        for (final p in PrayerType.values)
+          <String, Object>{
+            'key': p.name,
+            'labelAr': p.labelAr,
+            'timeMs': day.timeOf(p).toUtc().millisecondsSinceEpoch,
+            'timeText': PrayerCalculator.formatTime24(
+              day.timeOf(p),
+              useArabicDigits: useArabicDigits,
+            ),
+          },
+      ];
+
       dayEntries.add(<String, Object>{
         'dateKey': dateKey,
         'hijriAr': hijriAr,
+        'hijriCompact': hijriCompact,
         'gregorianAr': gregAr,
+        'weekdayPlain': weekdayPlain,
+        'gregCompact': gregCompact,
         'prayers': prayersJson,
+        'allPrayers': allPrayersJson,
         'tomorrowFajrMs': day.tomorrowFajr.toUtc().millisecondsSinceEpoch,
         'tomorrowFajrText': PrayerCalculator.formatTime24(
           day.tomorrowFajr,
@@ -227,6 +269,8 @@ final class WirdPlatformBridge {
     return <String, Object>{
       'cityNameAr': city,
       'useArabicDigits': useArabicDigits,
+      'iqamahEnabled': iqamahEnabled,
+      'iqamahDelayMinutes': iqamahDelayMinutes,
       'days': dayEntries,
     };
   }
@@ -300,7 +344,7 @@ final class WirdPlatformBridge {
     }
   }
 
-  /// Saves custom rounded-bitmap colors/opacity and refreshes all 6 Android widgets.
+  /// Saves custom rounded-bitmap colors/opacity and refreshes all 8 Android widgets.
   Future<bool> applyWidgetStyle(Map<String, Object> stylePayload) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;
@@ -310,6 +354,37 @@ final class WirdPlatformBridge {
             'applyWidgetStyle',
             stylePayload,
           ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Saves Phase 26 calligraphic transparent widget config and refreshes both widgets.
+  Future<bool> applyCalligraphicWidgetConfig(
+    Map<String, Object> payload,
+  ) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>(
+            'applyCalligraphicWidgetConfig',
+            payload,
+          ) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Immediately advances the displayed verse on the calligraphic Ayah widget.
+  Future<bool> advanceCalligraphicAyah() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('advanceCalligraphicAyah') ??
           false;
     } on Object {
       return false;

@@ -157,6 +157,33 @@
         </receiver>
 
         <receiver
+            android:name=".WirdCalligraphicPrayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/wird_widget_calligraphic_prayer_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.wird.wird.ACTION_REFRESH_CALLIGRAPHIC_PRAYER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wird_widget_calligraphic_prayer_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WirdCalligraphicAyahWidgetProvider"
+            android:exported="true"
+            android:label="@string/wird_widget_calligraphic_ayah_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.wird.wird.ACTION_NEXT_AYAH" />
+                <action android:name="com.wird.wird.ACTION_AUTO_NEXT_AYAH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/wird_widget_calligraphic_ayah_info" />
+        </receiver>
+
+        <receiver
             android:name=".WirdWidgetUpdateReceiver"
             android:exported="false">
             <intent-filter>

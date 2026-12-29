@@ -10,7 +10,9 @@ import '../../quran/domain/khatmah_entities.dart';
 import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/khatmah_providers.dart';
 import '../../quran/presentation/quran_providers.dart';
+import '../data/calligraphic_widget_repository.dart';
 import '../data/widget_studio_repository.dart';
+import '../domain/calligraphic_widget_entities.dart';
 import '../domain/widget_style_entities.dart';
 
 /// Curated short inspiring verse references resolved directly from SQLite
@@ -91,6 +93,52 @@ final class WidgetStyleNotifier extends Notifier<WidgetStyleConfig> {
 final widgetStyleProvider =
     NotifierProvider<WidgetStyleNotifier, WidgetStyleConfig>(
       WidgetStyleNotifier.new,
+    );
+
+final calligraphicWidgetRepositoryProvider =
+    Provider<CalligraphicWidgetRepository>((ref) {
+      return CalligraphicWidgetRepository(ref.watch(sharedPreferencesProvider));
+    });
+
+final calligraphicAyahPoolProvider =
+    FutureProvider<List<CalligraphicAyahSample>>((ref) {
+      return CalligraphicAyahPool.load();
+    });
+
+final class CalligraphicWidgetNotifier
+    extends Notifier<CalligraphicWidgetConfig> {
+  @override
+  CalligraphicWidgetConfig build() {
+    return ref.watch(calligraphicWidgetRepositoryProvider).load();
+  }
+
+  Future<bool> applyConfig(CalligraphicWidgetConfig config) async {
+    final useArabicDigits = ref.read(userPreferencesProvider).useArabicDigits;
+    await ref.read(calligraphicWidgetRepositoryProvider).save(config);
+    if (!ref.mounted) {
+      return false;
+    }
+    state = config;
+    return ref
+        .read(wirdPlatformBridgeProvider)
+        .applyCalligraphicWidgetConfig(
+          config.toJson(useArabicDigits: useArabicDigits),
+        );
+  }
+
+  Future<bool> advanceAyahOnDevice() {
+    return ref.read(wirdPlatformBridgeProvider).advanceCalligraphicAyah();
+  }
+
+  Future<bool> resetDefaults() async {
+    const defaults = CalligraphicWidgetConfig();
+    return applyConfig(defaults);
+  }
+}
+
+final calligraphicWidgetProvider =
+    NotifierProvider<CalligraphicWidgetNotifier, CalligraphicWidgetConfig>(
+      CalligraphicWidgetNotifier.new,
     );
 
 /// Builds the complete offline snapshot for the 4 Phase 12 widgets:

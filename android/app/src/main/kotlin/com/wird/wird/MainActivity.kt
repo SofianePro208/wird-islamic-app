@@ -250,6 +250,30 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
                 }
 
+                "applyCalligraphicWidgetConfig" -> {
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val map = call.arguments as? Map<String, Any?>
+                        if (map != null) {
+                            val json = JSONObject(map).toString()
+                            WirdCalligraphicWidgets.saveConfig(applicationContext, json)
+                            WirdWidgetStore.updateAllWidgetsAndScheduleNext(applicationContext)
+                        }
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("calligraphic_widget_failed", e.message, null)
+                    }
+                }
+
+                "advanceCalligraphicAyah" -> {
+                    try {
+                        WirdCalligraphicWidgets.advanceAndRefreshAyahWidgets(applicationContext)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("calligraphic_ayah_advance_failed", e.message, null)
+                    }
+                }
+
                 "hasDndPermission" -> {
                     result.success(MosqueDndManager.hasDndPermission(applicationContext))
                 }

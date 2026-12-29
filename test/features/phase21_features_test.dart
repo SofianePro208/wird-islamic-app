@@ -288,7 +288,7 @@ void main() {
         MushafEditionRegistry.byId('motakafi_susi').pageUrl(1),
         endsWith('001.webp'),
       );
-      expect(AppConstants.appVersion, '3.6.0');
+      expect(AppConstants.appVersion, '3.7.0');
     });
   });
 

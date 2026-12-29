@@ -12,4 +12,8 @@
     <string name="wird_widget_hijri_desc">يعرض التاريخ الهجري والميلادي مع أقرب مناسبة إسلامية قادمة.</string>
     <string name="wird_widget_khatmah_label">وِرد — تقدم الختمة اليومية</string>
     <string name="wird_widget_khatmah_desc">يعرض نسبة إنجاز ختمة القرآن وزر فتح ورد اليوم مباشرة.</string>
+    <string name="wird_widget_calligraphic_prayer_label">وِرد — المواقيت والساعة الخطّية (شفاف)</string>
+    <string name="wird_widget_calligraphic_prayer_desc">ساعة رقمية مضغوطة واسم اليوم بخط عربي كلاسيكي ومواقيت الصلاة الستة بخلفية شفافة.</string>
+    <string name="wird_widget_calligraphic_ayah_label">وِرد — الآية الخطّية التفاعلية (شفاف)</string>
+    <string name="wird_widget_calligraphic_ayah_desc">آية قرآنية بالرسم العثماني مع قوسين وميدالية رقم الآية تتغير بالضغط أو تلقائياً بخلفية شفافة.</string>
 </resources>

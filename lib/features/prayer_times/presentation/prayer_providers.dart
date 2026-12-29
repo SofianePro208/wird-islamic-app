@@ -286,6 +286,8 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
         schedules: rolling,
         hijriOffsetDays: hijriOffsetDays,
         useArabicDigits: useArabicDigits,
+        iqamahEnabled: settings.iqamahEnabled,
+        iqamahDelayMinutes: settings.iqamahDelayMinutes,
       ),
     );
     final dndConfig = MosqueDndRepository(ref.read(sharedPreferencesProvider))

@@ -811,6 +811,8 @@ object WirdWidgetStore {
         val adhkarIds = manager.getAppWidgetIds(ComponentName(context, WirdAdhkarWidgetProvider::class.java))
         val hijriIds = manager.getAppWidgetIds(ComponentName(context, WirdHijriWidgetProvider::class.java))
         val khatmahIds = manager.getAppWidgetIds(ComponentName(context, WirdKhatmahWidgetProvider::class.java))
+        val calligPrayerIds = manager.getAppWidgetIds(ComponentName(context, WirdCalligraphicPrayerWidgetProvider::class.java))
+        val calligAyahIds = manager.getAppWidgetIds(ComponentName(context, WirdCalligraphicAyahWidgetProvider::class.java))
 
         if (compactIds.isNotEmpty()) updateCompactWidgets(context, manager, compactIds)
         if (expandedIds.isNotEmpty()) updateExpandedWidgets(context, manager, expandedIds)
@@ -818,12 +820,19 @@ object WirdWidgetStore {
         if (adhkarIds.isNotEmpty()) updateAdhkarWidgets(context, manager, adhkarIds)
         if (hijriIds.isNotEmpty()) updateHijriWidgets(context, manager, hijriIds)
         if (khatmahIds.isNotEmpty()) updateKhatmahWidgets(context, manager, khatmahIds)
+        if (calligPrayerIds.isNotEmpty()) WirdCalligraphicWidgets.updatePrayerWidgets(context, manager, calligPrayerIds)
+        if (calligAyahIds.isNotEmpty()) WirdCalligraphicWidgets.updateAyahWidgets(context, manager, calligAyahIds)
+
+        WirdCalligraphicWidgets.schedulePrayerMinuteTick(context)
+        WirdCalligraphicWidgets.scheduleAyahRotationAlarm(context)
 
         val anyActive = compactIds.isNotEmpty() ||
             expandedIds.isNotEmpty() ||
             ayahIds.isNotEmpty() ||
             hijriIds.isNotEmpty() ||
-            khatmahIds.isNotEmpty()
+            khatmahIds.isNotEmpty() ||
+            calligPrayerIds.isNotEmpty() ||
+            calligAyahIds.isNotEmpty()
         if (anyActive) {
             scheduleNextBoundaryAlarm(context)
         } else {

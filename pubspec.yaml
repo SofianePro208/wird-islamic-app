@@ -2,7 +2,7 @@ name: wird
 description: "وِرد — تطبيق إسلامي شامل يعمل بدون إنترنت."
 publish_to: 'none'
 
-version: 3.6.0+360
+version: 3.7.0+370
 
 environment:
   sdk: ^3.14.0
@@ -72,4 +72,12 @@ flutter:
     - family: KFGQPCWarsh
       fonts:
         - asset: assets/fonts/KFGQPCWarsh-Regular.ttf
+          weight: 400
+    - family: BebasNeue
+      fonts:
+        - asset: assets/fonts/BebasNeue-Regular.ttf
+          weight: 400
+    - family: ArefRuqaa
+      fonts:
+        - asset: assets/fonts/ArefRuqaa-Regular.ttf
           weight: 400
