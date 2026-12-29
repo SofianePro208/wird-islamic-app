@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -62,13 +63,17 @@ data class ResolvedWidgetColors(
     val gold: Int,
     val cornerRadiusDp: Int,
     val opacity: Float,
+    val fontScale: Float,
+    val showHijriDate: Boolean,
+    val showCityName: Boolean,
+    val showCountdown: Boolean,
+    val showDailyDhikr: Boolean,
+    val useArabicDigits: Boolean,
 )
 
 /**
- * Shared local store, anti-aliased Rounded-Bitmap renderer, and battery-efficient
- * boundary alarm scheduler for all 6 Wird Android home screen widgets:
- * Compact Prayer, Expanded Prayer, Daily Ayah, Rotating Adhkar, Hijri Calendar,
- * and Khatmah Daily Progress.
+ * Shared local store, anti-aliased Rounded-Bitmap renderer, digit formatter,
+ * and battery-efficient boundary alarm scheduler for all 6 Wird Android widgets.
  */
 object WirdWidgetStore {
     private const val PREFS_NAME = "wird_widget_prefs"
@@ -89,6 +94,22 @@ object WirdWidgetStore {
     const val ACTION_REFRESH_ADHKAR_WIDGET = "com.wird.wird.ACTION_REFRESH_ADHKAR_WIDGET"
     const val EXTRA_ROUTE = "wird_route"
     const val ROUTE_PRAYER_TIMES = "/prayer-times"
+
+    private val EASTERN_DIGITS = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+
+    fun formatDigits(input: String, useArabicDigits: Boolean): String {
+        if (input.isEmpty()) return input
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when {
+                useArabicDigits && ch in '0'..'9' -> sb.append(EASTERN_DIGITS[ch - '0'])
+                !useArabicDigits && ch in '٠'..'٩' -> sb.append(('0' + (ch - '٠')))
+                !useArabicDigits && ch in '۰'..'۹' -> sb.append(('0' + (ch - '۰')))
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
 
     fun saveSnapshot(context: Context, payloadJson: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -121,6 +142,21 @@ object WirdWidgetStore {
         }
     }
 
+    private fun resolveUseArabicDigits(context: Context, styleObj: JSONObject?): Boolean {
+        val snapObj = readJson(context, KEY_SNAPSHOT_JSON)
+        if (snapObj != null && snapObj.has("useArabicDigits")) {
+            return snapObj.optBoolean("useArabicDigits", false)
+        }
+        if (styleObj != null && styleObj.has("useArabicDigits")) {
+            return styleObj.optBoolean("useArabicDigits", false)
+        }
+        val extraObj = readJson(context, KEY_EXTRA_SNAPSHOT_JSON)
+        if (extraObj != null && extraObj.has("useArabicDigits")) {
+            return extraObj.optBoolean("useArabicDigits", false)
+        }
+        return false
+    }
+
     private fun resolveColors(context: Context): ResolvedWidgetColors {
         val defaultBg = ContextCompat.getColor(context, R.color.widget_bg)
         val defaultBorder = ContextCompat.getColor(context, R.color.widget_border)
@@ -131,6 +167,13 @@ object WirdWidgetStore {
         val defaultGold = ContextCompat.getColor(context, R.color.widget_gold)
 
         val styleObj = readJson(context, KEY_STYLE_JSON)
+        val fontScale = (styleObj?.optDouble("fontScale", 1.0) ?: 1.0).toFloat().coerceIn(0.82f, 1.25f)
+        val showHijri = styleObj?.optBoolean("showHijriDate", true) ?: true
+        val showCity = styleObj?.optBoolean("showCityName", true) ?: true
+        val showCountdown = styleObj?.optBoolean("showCountdown", true) ?: true
+        val showDailyDhikr = styleObj?.optBoolean("showDailyDhikr", true) ?: true
+        val useArabicDigits = resolveUseArabicDigits(context, styleObj)
+
         if (styleObj == null || styleObj.optBoolean("useSystemDefault", true)) {
             return ResolvedWidgetColors(
                 useCustomStyle = false,
@@ -143,6 +186,12 @@ object WirdWidgetStore {
                 gold = defaultGold,
                 cornerRadiusDp = 20,
                 opacity = 1.0f,
+                fontScale = fontScale,
+                showHijriDate = showHijri,
+                showCityName = showCity,
+                showCountdown = showCountdown,
+                showDailyDhikr = showDailyDhikr,
+                useArabicDigits = useArabicDigits,
             )
         }
 
@@ -171,6 +220,12 @@ object WirdWidgetStore {
             gold = accent,
             cornerRadiusDp = radiusDp,
             opacity = opacity,
+            fontScale = fontScale,
+            showHijriDate = showHijri,
+            showCityName = showCity,
+            showCountdown = showCountdown,
+            showDailyDhikr = showDailyDhikr,
+            useArabicDigits = useArabicDigits,
         )
     }
 
@@ -420,11 +475,20 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_compact_countdown, colors.accent)
             views.setTextColor(R.id.widget_compact_prayer_time, colors.gold)
 
+            views.setTextViewTextSize(R.id.widget_compact_city, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_compact_prayer_name, TypedValue.COMPLEX_UNIT_SP, 16f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_compact_countdown, TypedValue.COMPLEX_UNIT_SP, 15f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_compact_prayer_time, TypedValue.COMPLEX_UNIT_SP, 12f * colors.fontScale)
+            views.setViewVisibility(R.id.widget_compact_city, if (colors.showCityName) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_compact_countdown, if (colors.showCountdown) View.VISIBLE else View.GONE)
+
             if (state != null) {
-                views.setTextViewText(R.id.widget_compact_city, state.cityNameAr)
+                views.setTextViewText(R.id.widget_compact_city, formatDigits(state.cityNameAr, colors.useArabicDigits))
                 views.setTextViewText(R.id.widget_compact_prayer_name, state.nextPrayerLabel)
-                views.setTextViewText(R.id.widget_compact_prayer_time, state.nextPrayerTimeText)
-                bindCountdownChronometer(views, R.id.widget_compact_countdown, state.nextPrayerMs, nowMs)
+                views.setTextViewText(R.id.widget_compact_prayer_time, formatDigits(state.nextPrayerTimeText, colors.useArabicDigits))
+                if (colors.showCountdown) {
+                    bindCountdownChronometer(views, R.id.widget_compact_countdown, state.nextPrayerMs, nowMs)
+                }
             } else {
                 views.setTextViewText(R.id.widget_compact_city, "تطبيق وِرد")
                 views.setTextViewText(R.id.widget_compact_prayer_name, "افتح لتحديث المواقيت")
@@ -465,19 +529,34 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_expanded_next_time, colors.gold)
             views.setTextColor(R.id.widget_expanded_countdown, colors.accent)
 
+            views.setTextViewTextSize(R.id.widget_expanded_hijri, TypedValue.COMPLEX_UNIT_SP, 12f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_expanded_gregorian, TypedValue.COMPLEX_UNIT_SP, 10f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_expanded_city, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_expanded_next_label, TypedValue.COMPLEX_UNIT_SP, 13f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_expanded_next_time, TypedValue.COMPLEX_UNIT_SP, 13f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_expanded_countdown, TypedValue.COMPLEX_UNIT_SP, 14f * colors.fontScale)
+
+            views.setViewVisibility(R.id.widget_expanded_hijri, if (colors.showHijriDate) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_expanded_city, if (colors.showCityName) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_expanded_countdown, if (colors.showCountdown) View.VISIBLE else View.GONE)
+
             if (state != null) {
-                views.setTextViewText(R.id.widget_expanded_hijri, state.hijriAr)
-                views.setTextViewText(R.id.widget_expanded_gregorian, state.gregorianAr)
-                views.setTextViewText(R.id.widget_expanded_city, state.cityNameAr)
+                views.setTextViewText(R.id.widget_expanded_hijri, formatDigits(state.hijriAr, colors.useArabicDigits))
+                views.setTextViewText(R.id.widget_expanded_gregorian, formatDigits(state.gregorianAr, colors.useArabicDigits))
+                views.setTextViewText(R.id.widget_expanded_city, formatDigits(state.cityNameAr, colors.useArabicDigits))
                 views.setTextViewText(R.id.widget_expanded_next_label, "القادمة: ${state.nextPrayerLabel}")
-                views.setTextViewText(R.id.widget_expanded_next_time, state.nextPrayerTimeText)
-                bindCountdownChronometer(views, R.id.widget_expanded_countdown, state.nextPrayerMs, nowMs)
+                views.setTextViewText(R.id.widget_expanded_next_time, formatDigits(state.nextPrayerTimeText, colors.useArabicDigits))
+                if (colors.showCountdown) {
+                    bindCountdownChronometer(views, R.id.widget_expanded_countdown, state.nextPrayerMs, nowMs)
+                }
 
                 for (prayer in state.prayers) {
                     val triple = slotIds[prayer.key] ?: continue
                     val isNext = !state.isTomorrow && state.nextPrayerKey == prayer.key
                     views.setTextViewText(triple.second, prayer.labelAr)
-                    views.setTextViewText(triple.third, prayer.timeText)
+                    views.setTextViewText(triple.third, formatDigits(prayer.timeText, colors.useArabicDigits))
+                    views.setTextViewTextSize(triple.second, TypedValue.COMPLEX_UNIT_SP, 10f * colors.fontScale)
+                    views.setTextViewTextSize(triple.third, TypedValue.COMPLEX_UNIT_SP, 11.5f * colors.fontScale)
                     views.setInt(
                         triple.first,
                         "setBackgroundResource",
@@ -525,10 +604,13 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_ayah_header, colors.accent)
             views.setTextColor(R.id.widget_ayah_ref, colors.gold)
             views.setTextColor(R.id.widget_ayah_text, colors.textPrimary)
+            views.setTextViewTextSize(R.id.widget_ayah_header, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_ayah_ref, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_ayah_text, TypedValue.COMPLEX_UNIT_SP, 15f * colors.fontScale)
 
             if (entry != null) {
                 val surahName = entry.optString("surahNameAr", "")
-                val ayahNum = entry.optInt("ayahNumber", 1)
+                val ayahNum = formatDigits("${entry.optInt("ayahNumber", 1)}", colors.useArabicDigits)
                 views.setTextViewText(R.id.widget_ayah_header, "آية اليوم")
                 views.setTextViewText(R.id.widget_ayah_ref, "سورة $surahName • $ayahNum")
                 views.setTextViewText(R.id.widget_ayah_text, "﴿ ${entry.optString("text")} ﴾")
@@ -562,7 +644,7 @@ object WirdWidgetStore {
             Triple("تسبيح", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ", "متفق عليه"),
             Triple("استغفار", "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ", "صحيح البخاري"),
             Triple("صلاة على النبي ﷺ", "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ", "صحيح مسلم"),
-            Triple("أذكار منوعة", "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", "متفق عليه"),
+            Triple("أدعية قرآنية", "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", "البقرة: 201"),
         )
 
         val (cat, text, source) = if (adhkarArr != null && adhkarArr.length() > 0) {
@@ -602,9 +684,21 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_adhkar_source, colors.textSecondary)
             views.setInt(R.id.widget_adhkar_refresh, "setColorFilter", colors.accent)
 
-            views.setTextViewText(R.id.widget_adhkar_header, "أذكار متجددة • $cat")
-            views.setTextViewText(R.id.widget_adhkar_text, text)
-            views.setTextViewText(R.id.widget_adhkar_source, source)
+            views.setTextViewTextSize(R.id.widget_adhkar_header, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_adhkar_text, TypedValue.COMPLEX_UNIT_SP, 13.5f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_adhkar_source, TypedValue.COMPLEX_UNIT_SP, 10.5f * colors.fontScale)
+
+            if (colors.showDailyDhikr) {
+                views.setTextViewText(R.id.widget_adhkar_header, "أذكار متجددة • $cat")
+                views.setTextViewText(R.id.widget_adhkar_text, formatDigits(text, colors.useArabicDigits))
+                views.setTextViewText(R.id.widget_adhkar_source, formatDigits(source, colors.useArabicDigits))
+                views.setViewVisibility(R.id.widget_adhkar_text, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_adhkar_source, View.VISIBLE)
+            } else {
+                views.setTextViewText(R.id.widget_adhkar_header, "الأذكار")
+                views.setViewVisibility(R.id.widget_adhkar_text, View.GONE)
+                views.setViewVisibility(R.id.widget_adhkar_source, View.GONE)
+            }
             manager.updateAppWidget(widgetId, views)
         }
     }
@@ -638,10 +732,16 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_hijri_event_title, colors.textPrimary)
             views.setTextColor(R.id.widget_hijri_event_days, colors.gold)
 
-            views.setTextViewText(R.id.widget_hijri_date, hijriAr)
-            views.setTextViewText(R.id.widget_hijri_gregorian, gregAr)
-            views.setTextViewText(R.id.widget_hijri_event_title, eventTitle)
-            views.setTextViewText(R.id.widget_hijri_event_days, eventDays)
+            views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, 15f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_hijri_gregorian, TypedValue.COMPLEX_UNIT_SP, 11.5f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_hijri_event_title, TypedValue.COMPLEX_UNIT_SP, 12f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_hijri_event_days, TypedValue.COMPLEX_UNIT_SP, 11.5f * colors.fontScale)
+            views.setViewVisibility(R.id.widget_hijri_date, if (colors.showHijriDate) View.VISIBLE else View.GONE)
+
+            views.setTextViewText(R.id.widget_hijri_date, formatDigits(hijriAr, colors.useArabicDigits))
+            views.setTextViewText(R.id.widget_hijri_gregorian, formatDigits(gregAr, colors.useArabicDigits))
+            views.setTextViewText(R.id.widget_hijri_event_title, formatDigits(eventTitle, colors.useArabicDigits))
+            views.setTextViewText(R.id.widget_hijri_event_days, formatDigits(eventDays, colors.useArabicDigits))
             manager.updateAppWidget(widgetId, views)
         }
     }
@@ -684,13 +784,20 @@ object WirdWidgetStore {
             views.setTextColor(R.id.widget_khatmah_range, colors.textSecondary)
             views.setTextColor(R.id.widget_khatmah_cta, colors.accent)
 
+            views.setTextViewTextSize(R.id.widget_khatmah_title, TypedValue.COMPLEX_UNIT_SP, 12.5f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_khatmah_percent, TypedValue.COMPLEX_UNIT_SP, 13f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_khatmah_range, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+            views.setTextViewTextSize(R.id.widget_khatmah_cta, TypedValue.COMPLEX_UNIT_SP, 11f * colors.fontScale)
+
+            val doneText = formatDigits("$completedPages/604", colors.useArabicDigits)
+            val pctText = formatDigits("$percent%", colors.useArabicDigits)
             views.setTextViewText(
                 R.id.widget_khatmah_title,
-                if (hasPlan) "تقدم الختمة ($completedPages/604)" else "تقدم الختمة اليومية",
+                if (hasPlan) "تقدم الختمة ($doneText)" else "تقدم الختمة اليومية",
             )
-            views.setTextViewText(R.id.widget_khatmah_percent, "$percent%")
+            views.setTextViewText(R.id.widget_khatmah_percent, pctText)
             views.setImageViewBitmap(R.id.widget_khatmah_progress_img, progressBmp)
-            views.setTextViewText(R.id.widget_khatmah_range, rangeLabel)
+            views.setTextViewText(R.id.widget_khatmah_range, formatDigits(rangeLabel, colors.useArabicDigits))
             views.setTextViewText(R.id.widget_khatmah_cta, ctaLabel)
             manager.updateAppWidget(widgetId, views)
         }

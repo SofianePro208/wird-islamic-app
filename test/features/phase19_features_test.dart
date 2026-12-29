@@ -89,6 +89,15 @@ final class _NoopNotificationService implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override
@@ -119,8 +128,8 @@ void main() {
   });
 
   group('Phase 19 Onboarding & version metadata', () {
-    test('appVersion is 3.5.0', () {
-      expect(AppConstants.appVersion, '3.5.0');
+    test('appVersion is 3.6.0', () {
+      expect(AppConstants.appVersion, '3.6.0');
     });
 
     test(

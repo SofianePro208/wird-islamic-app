@@ -302,7 +302,7 @@ void main() {
         final recovered = WidgetStyleConfig.fromEncodedJson('invalid');
         expect(recovered.useSystemDefault, isTrue);
         expect(recovered.cornerRadiusDp, 20);
-        expect(WidgetStyleConfig.presets.length, 8);
+        expect(WidgetStyleConfig.presets.length, 7);
       },
     );
   });

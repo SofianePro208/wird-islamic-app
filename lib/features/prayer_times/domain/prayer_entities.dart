@@ -28,14 +28,18 @@ enum PrayerType {
 
 /// Notification delivery behavior per prayer.
 enum PrayerNotificationMode {
-  off('مكتوم'),
-  silent('تنبيه صامت'),
-  adhan('صوت التنبيه/الأذان');
+  adhan('أذان كامل'),
+  shortTakbir('تكبير مختصر'),
+  calmTone('نغمة هادئة'),
+  silent('اهتزاز فقط'),
+  off('إيقاف');
 
   const PrayerNotificationMode(this.labelAr);
   final String labelAr;
 
   static PrayerNotificationMode fromName(String? name) {
+    if (name == 'fullAdhan') return PrayerNotificationMode.adhan;
+    if (name == 'vibrateOnly') return PrayerNotificationMode.silent;
     return PrayerNotificationMode.values.firstWhere(
       (mode) => mode.name == name,
       orElse: () => PrayerNotificationMode.adhan,
@@ -323,21 +327,21 @@ final class PrayerManualOffsets {
 enum AdhanSoundOption {
   defaultAlert(
     labelAr: 'تنبيه وِرد الافتراضي',
-    subtitleAr: 'صوت تنبيه خفيف مدمج (٢ ثانية)',
+    subtitleAr: 'صوت تنبيه خفيف مدمج (2 ثانية)',
     channelId: 'wird_adhan_ch_default_v2',
     channelNameAr: 'أذان الصلاة — تنبيه وِرد الافتراضي',
     rawResource: 'wird_adhan_alert',
   ),
   takbirShort(
     labelAr: 'تكبيرة وأذان مختصر',
-    subtitleAr: 'مقطع أذان قصير مدمج (٢٦ ثانية)',
+    subtitleAr: 'مقطع أذان قصير مدمج (26 ثانية)',
     channelId: 'wird_adhan_ch_takbir_v2',
     channelNameAr: 'أذان الصلاة — تكبيرة مختصرة',
     rawResource: 'adhan_takbir_short',
   ),
   calmTone(
     labelAr: 'نغمة هادئة',
-    subtitleAr: 'رنين هادئ لطيف مدمج (٣ ثوانٍ)',
+    subtitleAr: 'رنين هادئ لطيف مدمج (3 ثوانٍ)',
     channelId: 'wird_adhan_ch_calm_v2',
     channelNameAr: 'أذان الصلاة — نغمة هادئة',
     rawResource: 'adhan_calm_tone',
@@ -401,10 +405,21 @@ enum AdhanSoundOption {
 final class SmartRemindersSettings {
   const SmartRemindersSettings({
     this.kahfFridayEnabled = true,
+    this.kahfReminderHour = 9,
+    this.kahfReminderMinute = 0,
     this.morningAdhkarEnabled = false,
     this.morningAdhkarDelayMinutes = 20,
+    this.useFixedMorningTime = false,
+    this.morningAdhkarHour = 6,
+    this.morningAdhkarMinute = 30,
     this.eveningAdhkarEnabled = false,
     this.eveningAdhkarDelayMinutes = 20,
+    this.useFixedEveningTime = false,
+    this.eveningAdhkarHour = 17,
+    this.eveningAdhkarMinute = 30,
+    this.sleepAdhkarEnabled = false,
+    this.sleepAdhkarHour = 22,
+    this.sleepAdhkarMinute = 30,
     this.whiteDaysEnabled = false,
     this.mondayThursdayEnabled = false,
     this.annualSunnahFastingEnabled = false,
@@ -420,10 +435,21 @@ final class SmartRemindersSettings {
   static const List<int> supportedQiyamOffsets = [0, 30, 45, 60, 90];
 
   final bool kahfFridayEnabled;
+  final int kahfReminderHour;
+  final int kahfReminderMinute;
   final bool morningAdhkarEnabled;
   final int morningAdhkarDelayMinutes;
+  final bool useFixedMorningTime;
+  final int morningAdhkarHour;
+  final int morningAdhkarMinute;
   final bool eveningAdhkarEnabled;
   final int eveningAdhkarDelayMinutes;
+  final bool useFixedEveningTime;
+  final int eveningAdhkarHour;
+  final int eveningAdhkarMinute;
+  final bool sleepAdhkarEnabled;
+  final int sleepAdhkarHour;
+  final int sleepAdhkarMinute;
   final bool whiteDaysEnabled;
   final bool mondayThursdayEnabled;
   final bool annualSunnahFastingEnabled;
@@ -442,6 +468,7 @@ final class SmartRemindersSettings {
       kahfFridayEnabled ||
       morningAdhkarEnabled ||
       eveningAdhkarEnabled ||
+      sleepAdhkarEnabled ||
       whiteDaysEnabled ||
       mondayThursdayEnabled ||
       annualSunnahFastingEnabled ||
@@ -449,10 +476,21 @@ final class SmartRemindersSettings {
 
   SmartRemindersSettings copyWith({
     bool? kahfFridayEnabled,
+    int? kahfReminderHour,
+    int? kahfReminderMinute,
     bool? morningAdhkarEnabled,
     int? morningAdhkarDelayMinutes,
+    bool? useFixedMorningTime,
+    int? morningAdhkarHour,
+    int? morningAdhkarMinute,
     bool? eveningAdhkarEnabled,
     int? eveningAdhkarDelayMinutes,
+    bool? useFixedEveningTime,
+    int? eveningAdhkarHour,
+    int? eveningAdhkarMinute,
+    bool? sleepAdhkarEnabled,
+    int? sleepAdhkarHour,
+    int? sleepAdhkarMinute,
     bool? whiteDaysEnabled,
     bool? mondayThursdayEnabled,
     bool? annualSunnahFastingEnabled,
@@ -463,13 +501,41 @@ final class SmartRemindersSettings {
   }) {
     return SmartRemindersSettings(
       kahfFridayEnabled: kahfFridayEnabled ?? this.kahfFridayEnabled,
+      kahfReminderHour: (kahfReminderHour ?? this.kahfReminderHour).clamp(
+        0,
+        23,
+      ),
+      kahfReminderMinute: (kahfReminderMinute ?? this.kahfReminderMinute).clamp(
+        0,
+        59,
+      ),
       morningAdhkarEnabled: morningAdhkarEnabled ?? this.morningAdhkarEnabled,
       morningAdhkarDelayMinutes: _clampDelay(
         morningAdhkarDelayMinutes ?? this.morningAdhkarDelayMinutes,
       ),
+      useFixedMorningTime: useFixedMorningTime ?? this.useFixedMorningTime,
+      morningAdhkarHour: (morningAdhkarHour ?? this.morningAdhkarHour).clamp(
+        0,
+        23,
+      ),
+      morningAdhkarMinute: (morningAdhkarMinute ?? this.morningAdhkarMinute)
+          .clamp(0, 59),
       eveningAdhkarEnabled: eveningAdhkarEnabled ?? this.eveningAdhkarEnabled,
       eveningAdhkarDelayMinutes: _clampDelay(
         eveningAdhkarDelayMinutes ?? this.eveningAdhkarDelayMinutes,
+      ),
+      useFixedEveningTime: useFixedEveningTime ?? this.useFixedEveningTime,
+      eveningAdhkarHour: (eveningAdhkarHour ?? this.eveningAdhkarHour).clamp(
+        0,
+        23,
+      ),
+      eveningAdhkarMinute: (eveningAdhkarMinute ?? this.eveningAdhkarMinute)
+          .clamp(0, 59),
+      sleepAdhkarEnabled: sleepAdhkarEnabled ?? this.sleepAdhkarEnabled,
+      sleepAdhkarHour: (sleepAdhkarHour ?? this.sleepAdhkarHour).clamp(0, 23),
+      sleepAdhkarMinute: (sleepAdhkarMinute ?? this.sleepAdhkarMinute).clamp(
+        0,
+        59,
       ),
       whiteDaysEnabled: whiteDaysEnabled ?? this.whiteDaysEnabled,
       mondayThursdayEnabled:
@@ -489,10 +555,21 @@ final class SmartRemindersSettings {
 
   Map<String, Object> toJson() => <String, Object>{
     'kahfFridayEnabled': kahfFridayEnabled,
+    'kahfReminderHour': kahfReminderHour,
+    'kahfReminderMinute': kahfReminderMinute,
     'morningAdhkarEnabled': morningAdhkarEnabled,
     'morningAdhkarDelayMinutes': morningAdhkarDelayMinutes,
+    'useFixedMorningTime': useFixedMorningTime,
+    'morningAdhkarHour': morningAdhkarHour,
+    'morningAdhkarMinute': morningAdhkarMinute,
     'eveningAdhkarEnabled': eveningAdhkarEnabled,
     'eveningAdhkarDelayMinutes': eveningAdhkarDelayMinutes,
+    'useFixedEveningTime': useFixedEveningTime,
+    'eveningAdhkarHour': eveningAdhkarHour,
+    'eveningAdhkarMinute': eveningAdhkarMinute,
+    'sleepAdhkarEnabled': sleepAdhkarEnabled,
+    'sleepAdhkarHour': sleepAdhkarHour,
+    'sleepAdhkarMinute': sleepAdhkarMinute,
     'whiteDaysEnabled': whiteDaysEnabled,
     'mondayThursdayEnabled': mondayThursdayEnabled,
     'annualSunnahFastingEnabled': annualSunnahFastingEnabled,
@@ -505,14 +582,35 @@ final class SmartRemindersSettings {
   static SmartRemindersSettings fromJson(Map<String, dynamic> json) {
     return SmartRemindersSettings(
       kahfFridayEnabled: (json['kahfFridayEnabled'] as bool?) ?? true,
+      kahfReminderHour: ((json['kahfReminderHour'] as num?)?.toInt() ?? 9)
+          .clamp(0, 23),
+      kahfReminderMinute: ((json['kahfReminderMinute'] as num?)?.toInt() ?? 0)
+          .clamp(0, 59),
       morningAdhkarEnabled: (json['morningAdhkarEnabled'] as bool?) ?? false,
       morningAdhkarDelayMinutes: _clampDelay(
         (json['morningAdhkarDelayMinutes'] as num?)?.toInt() ?? 20,
       ),
+      useFixedMorningTime: (json['useFixedMorningTime'] as bool?) ?? false,
+      morningAdhkarHour: ((json['morningAdhkarHour'] as num?)?.toInt() ?? 6)
+          .clamp(0, 23),
+      morningAdhkarMinute:
+          ((json['morningAdhkarMinute'] as num?)?.toInt() ?? 30).clamp(0, 59),
       eveningAdhkarEnabled: (json['eveningAdhkarEnabled'] as bool?) ?? false,
       eveningAdhkarDelayMinutes: _clampDelay(
         (json['eveningAdhkarDelayMinutes'] as num?)?.toInt() ?? 20,
       ),
+      useFixedEveningTime: (json['useFixedEveningTime'] as bool?) ?? false,
+      eveningAdhkarHour: ((json['eveningAdhkarHour'] as num?)?.toInt() ?? 17)
+          .clamp(0, 23),
+      eveningAdhkarMinute:
+          ((json['eveningAdhkarMinute'] as num?)?.toInt() ?? 30).clamp(0, 59),
+      sleepAdhkarEnabled: (json['sleepAdhkarEnabled'] as bool?) ?? false,
+      sleepAdhkarHour: ((json['sleepAdhkarHour'] as num?)?.toInt() ?? 22).clamp(
+        0,
+        23,
+      ),
+      sleepAdhkarMinute: ((json['sleepAdhkarMinute'] as num?)?.toInt() ?? 30)
+          .clamp(0, 59),
       whiteDaysEnabled: (json['whiteDaysEnabled'] as bool?) ?? false,
       mondayThursdayEnabled: (json['mondayThursdayEnabled'] as bool?) ?? false,
       annualSunnahFastingEnabled:
@@ -533,10 +631,21 @@ final class SmartRemindersSettings {
       identical(this, other) ||
       other is SmartRemindersSettings &&
           other.kahfFridayEnabled == kahfFridayEnabled &&
+          other.kahfReminderHour == kahfReminderHour &&
+          other.kahfReminderMinute == kahfReminderMinute &&
           other.morningAdhkarEnabled == morningAdhkarEnabled &&
           other.morningAdhkarDelayMinutes == morningAdhkarDelayMinutes &&
+          other.useFixedMorningTime == useFixedMorningTime &&
+          other.morningAdhkarHour == morningAdhkarHour &&
+          other.morningAdhkarMinute == morningAdhkarMinute &&
           other.eveningAdhkarEnabled == eveningAdhkarEnabled &&
           other.eveningAdhkarDelayMinutes == eveningAdhkarDelayMinutes &&
+          other.useFixedEveningTime == useFixedEveningTime &&
+          other.eveningAdhkarHour == eveningAdhkarHour &&
+          other.eveningAdhkarMinute == eveningAdhkarMinute &&
+          other.sleepAdhkarEnabled == sleepAdhkarEnabled &&
+          other.sleepAdhkarHour == sleepAdhkarHour &&
+          other.sleepAdhkarMinute == sleepAdhkarMinute &&
           other.whiteDaysEnabled == whiteDaysEnabled &&
           other.mondayThursdayEnabled == mondayThursdayEnabled &&
           other.annualSunnahFastingEnabled == annualSunnahFastingEnabled &&
@@ -546,12 +655,23 @@ final class SmartRemindersSettings {
           other.witrQiyamMinutesBeforeFajr == witrQiyamMinutesBeforeFajr;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     kahfFridayEnabled,
+    kahfReminderHour,
+    kahfReminderMinute,
     morningAdhkarEnabled,
     morningAdhkarDelayMinutes,
+    useFixedMorningTime,
+    morningAdhkarHour,
+    morningAdhkarMinute,
     eveningAdhkarEnabled,
     eveningAdhkarDelayMinutes,
+    useFixedEveningTime,
+    eveningAdhkarHour,
+    eveningAdhkarMinute,
+    sleepAdhkarEnabled,
+    sleepAdhkarHour,
+    sleepAdhkarMinute,
     whiteDaysEnabled,
     mondayThursdayEnabled,
     annualSunnahFastingEnabled,
@@ -559,11 +679,12 @@ final class SmartRemindersSettings {
     fastingReminderMinute,
     witrQiyamEnabled,
     witrQiyamMinutesBeforeFajr,
-  );
+  ]);
 }
 
 /// Persisted prayer-specific configuration (location, offsets, notifications,
-/// Adhan sound, Iqamah alert, and smart Islamic reminders).
+/// Adhan sound, independent Fajr sound, ongoing countdown, Iqamah alert, and
+/// smart Islamic reminders).
 @immutable
 final class PrayerSettings {
   const PrayerSettings({
@@ -573,6 +694,9 @@ final class PrayerSettings {
     this.prayerModes = defaultPrayerModes,
     this.preAdhanReminderMinutes = 0,
     this.adhanSound = AdhanSoundOption.defaultAlert,
+    this.fajrAdhanSound,
+    this.ongoingCountdownEnabled = false,
+    this.ongoingCountdownShowHijri = true,
     this.iqamahEnabled = false,
     this.iqamahDelayMinutes = 10,
     this.smartReminders = const SmartRemindersSettings(),
@@ -597,6 +721,9 @@ final class PrayerSettings {
   final Map<PrayerType, PrayerNotificationMode> prayerModes;
   final int preAdhanReminderMinutes;
   final AdhanSoundOption adhanSound;
+  final AdhanSoundOption? fajrAdhanSound;
+  final bool ongoingCountdownEnabled;
+  final bool ongoingCountdownShowHijri;
   final bool iqamahEnabled;
   final int iqamahDelayMinutes;
   final SmartRemindersSettings smartReminders;
@@ -605,6 +732,21 @@ final class PrayerSettings {
   PrayerNotificationMode modeFor(PrayerType prayer) =>
       prayerModes[prayer] ?? PrayerNotificationMode.off;
 
+  /// Resolves the effective offline sound resource for [prayer] given its
+  /// configured [mode], honoring the independent Fajr Adhan choice when set.
+  AdhanSoundOption soundFor(PrayerType prayer, PrayerNotificationMode mode) {
+    return switch (mode) {
+      PrayerNotificationMode.off ||
+      PrayerNotificationMode.silent => AdhanSoundOption.silent,
+      PrayerNotificationMode.shortTakbir => AdhanSoundOption.takbirShort,
+      PrayerNotificationMode.calmTone => AdhanSoundOption.calmTone,
+      PrayerNotificationMode.adhan =>
+        (prayer == PrayerType.fajr && fajrAdhanSound != null)
+            ? fajrAdhanSound!
+            : adhanSound,
+    };
+  }
+
   PrayerSettings copyWith({
     PrayerLocation? location,
     PrayerManualOffsets? offsets,
@@ -612,6 +754,10 @@ final class PrayerSettings {
     Map<PrayerType, PrayerNotificationMode>? prayerModes,
     int? preAdhanReminderMinutes,
     AdhanSoundOption? adhanSound,
+    AdhanSoundOption? fajrAdhanSound,
+    bool clearFajrAdhanSound = false,
+    bool? ongoingCountdownEnabled,
+    bool? ongoingCountdownShowHijri,
     bool? iqamahEnabled,
     int? iqamahDelayMinutes,
     SmartRemindersSettings? smartReminders,
@@ -630,6 +776,13 @@ final class PrayerSettings {
           ? (preAdhanReminderMinutes ?? this.preAdhanReminderMinutes)
           : 0,
       adhanSound: adhanSound ?? this.adhanSound,
+      fajrAdhanSound: clearFajrAdhanSound
+          ? null
+          : (fajrAdhanSound ?? this.fajrAdhanSound),
+      ongoingCountdownEnabled:
+          ongoingCountdownEnabled ?? this.ongoingCountdownEnabled,
+      ongoingCountdownShowHijri:
+          ongoingCountdownShowHijri ?? this.ongoingCountdownShowHijri,
       iqamahEnabled: iqamahEnabled ?? this.iqamahEnabled,
       iqamahDelayMinutes: supportedIqamahMinutes.contains(nextIqamah)
           ? nextIqamah
@@ -650,6 +803,9 @@ final class PrayerSettings {
           mapEquals(other.prayerModes, prayerModes) &&
           other.preAdhanReminderMinutes == preAdhanReminderMinutes &&
           other.adhanSound == adhanSound &&
+          other.fajrAdhanSound == fajrAdhanSound &&
+          other.ongoingCountdownEnabled == ongoingCountdownEnabled &&
+          other.ongoingCountdownShowHijri == ongoingCountdownShowHijri &&
           other.iqamahEnabled == iqamahEnabled &&
           other.iqamahDelayMinutes == iqamahDelayMinutes &&
           other.smartReminders == smartReminders &&
@@ -667,6 +823,9 @@ final class PrayerSettings {
     ),
     preAdhanReminderMinutes,
     adhanSound,
+    fajrAdhanSound,
+    ongoingCountdownEnabled,
+    ongoingCountdownShowHijri,
     iqamahEnabled,
     iqamahDelayMinutes,
     smartReminders,

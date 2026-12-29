@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/utils/wird_number_formatter.dart';
+
 /// Quick Wird shortcut entry on the Home dashboard.
 @immutable
 final class QuickWirdItem {
@@ -27,22 +29,29 @@ abstract final class QuickWirdHelper {
 
   static bool isEvening(DateTime now) => now.hour >= 18 || now.hour < 4;
 
-  static List<QuickWirdItem> itemsFor(DateTime now) {
+  static List<QuickWirdItem> itemsFor(
+    DateTime now, {
+    bool useArabicDigits = false,
+  }) {
     final friday = isFriday(now);
     final evening = isEvening(now);
+    String fmt(String s) => WirdNumberFormatter.normalizeDigits(
+      s,
+      useArabicDigits: useArabicDigits,
+    );
 
     return <QuickWirdItem>[
-      const QuickWirdItem(
+      QuickWirdItem(
         id: 'ayat_kursi',
         titleAr: 'آية الكرسي',
-        subtitleAr: 'البقرة • ٢٥٥',
+        subtitleAr: fmt('البقرة • 255'),
         route: '/quran/read?page=42&surah=2&ayah=255',
         isHighlighted: false,
       ),
       QuickWirdItem(
         id: 'surah_mulk',
         titleAr: 'سورة الملك',
-        subtitleAr: 'تبارك • ص ٥٦٢',
+        subtitleAr: fmt('تبارك • ص 562'),
         route: '/quran/read?page=562&surah=67&ayah=1',
         isHighlighted: evening,
         highlightBadgeAr: evening ? 'ورد المساء' : null,
@@ -50,7 +59,7 @@ abstract final class QuickWirdHelper {
       QuickWirdItem(
         id: 'surah_kahf',
         titleAr: 'سورة الكهف',
-        subtitleAr: 'سورة ١٨ • ص ٢٩٣',
+        subtitleAr: fmt('سورة 18 • ص 293'),
         route: '/quran/read?page=293&surah=18&ayah=1',
         isHighlighted: friday,
         highlightBadgeAr: friday ? 'سنّة الجمعة' : null,

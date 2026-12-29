@@ -58,6 +58,13 @@ abstract interface class AdhanNotificationService {
     required int minute,
     required DateTime now,
   }) async {}
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {}
   void setNotificationTapHandler(void Function(String route) onRoute) {}
   Future<String?> takeLaunchRoute() async => null;
 }

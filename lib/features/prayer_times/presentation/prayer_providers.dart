@@ -303,6 +303,17 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
       useArabicDigits: useArabicDigits,
       hijriOffsetDays: hijriOffsetDays,
     );
+    if (rolling.isNotEmpty) {
+      unawaited(
+        service.syncOngoingCountdownNotification(
+          schedule: rolling.first,
+          settings: settings,
+          now: referenceNow,
+          hijriOffsetDays: hijriOffsetDays,
+          useArabicDigits: useArabicDigits,
+        ),
+      );
+    }
     if (!ref.mounted) {
       return;
     }
@@ -403,6 +414,26 @@ final class PrayerTimesController extends Notifier<PrayerTimesState> {
 
   Future<Failure?> setAdhanSound(AdhanSoundOption sound) {
     return _persistAndUpdate(state.settings.copyWith(adhanSound: sound));
+  }
+
+  Future<Failure?> setFajrAdhanSound(AdhanSoundOption? sound) {
+    return _persistAndUpdate(
+      sound == null
+          ? state.settings.copyWith(clearFajrAdhanSound: true)
+          : state.settings.copyWith(fajrAdhanSound: sound),
+    );
+  }
+
+  Future<Failure?> setOngoingCountdownEnabled({required bool enabled}) {
+    return _persistAndUpdate(
+      state.settings.copyWith(ongoingCountdownEnabled: enabled),
+    );
+  }
+
+  Future<Failure?> setOngoingCountdownShowHijri({required bool show}) {
+    return _persistAndUpdate(
+      state.settings.copyWith(ongoingCountdownShowHijri: show),
+    );
   }
 
   Future<Failure?> setIqamahEnabled({required bool enabled}) {

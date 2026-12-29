@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../privacy_lock/domain/privacy_lock_entities.dart';
 import '../../privacy_lock/presentation/privacy_gate.dart';
@@ -74,7 +74,11 @@ class _WorshipTrackerScreenState extends ConsumerState<WorshipTrackerScreen> {
     String fmtInt(int v) =>
         ArabicNormalizer.formatNumber(v, useArabicDigits: useArabicDigits);
 
-    final dayLabel = DateFormat('EEEE d MMMM', 'ar').format(_selectedDate);
+    final dayLabel = WirdNumberFormatter.formatDate(
+      _selectedDate,
+      'EEEE d MMMM',
+      useArabicDigits: useArabicDigits,
+    );
     final isToday = selectedKey == WorshipCalculator.dateKey(today);
     final stripDays = List<DateTime>.generate(
       14,
@@ -135,7 +139,11 @@ class _WorshipTrackerScreenState extends ConsumerState<WorshipTrackerScreen> {
                     final key = WorshipCalculator.dateKey(day);
                     final isSelected = key == selectedKey;
                     final hasAllFards = logs[key]?.allFardsOnTime ?? false;
-                    final weekdayShort = DateFormat('E', 'ar').format(day);
+                    final weekdayShort = WirdNumberFormatter.formatDate(
+                      day,
+                      'E',
+                      useArabicDigits: useArabicDigits,
+                    );
                     return InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: () => setState(() => _selectedDate = day),

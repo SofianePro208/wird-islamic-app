@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
 import '../../../core/utils/arabic_normalizer.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../floating_adhkar/presentation/floating_adhkar_providers.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../onboarding/presentation/onboarding_providers.dart';
@@ -17,10 +20,50 @@ import '../../quran/domain/quran_entities.dart';
 import '../../quran/presentation/quran_providers.dart';
 import '../../senior_mode/presentation/senior_mode_providers.dart';
 
-/// Complete Phase 1 settings screen persisting all preferences locally via
-/// [UserPreferencesNotifier] with explicit error reporting.
-class SettingsScreen extends ConsumerWidget {
+/// Complete settings screen persisting all preferences locally via
+/// [UserPreferencesNotifier] with explicit error reporting and resume-time
+/// Floating Adhkar auto-activation.
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref.read(floatingAdhkarProvider.notifier).refreshPermission().then((
+          autoEnabled,
+        ) {
+          if (autoEnabled && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'تم تفعيل الأذكار العائمة تلقائياً بعد منح الإذن.',
+                ),
+              ),
+            );
+          }
+        }),
+      );
+    }
+  }
 
   void _showFailureIfAny(BuildContext context, Failure? failure) {
     if (failure == null || !context.mounted) {
@@ -149,7 +192,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = context.wirdColors;
     final prefs = ref.watch(userPreferencesProvider);
@@ -346,7 +389,7 @@ class SettingsScreen extends ConsumerWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      'استخدام الأرقام العربية المشرقية (٠١٢٣)',
+                      'استخدام الأرقام العربية المشرقية',
                       style: theme.textTheme.titleSmall,
                     ),
                     subtitle: Text(

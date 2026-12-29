@@ -102,6 +102,15 @@ class _FakeNotificationService implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override

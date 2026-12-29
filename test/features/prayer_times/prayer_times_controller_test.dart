@@ -20,6 +20,14 @@ void main() {
     tz_data.initializeTimeZones();
     registerFallbackValue(const PrayerSettings());
     registerFallbackValue(<DailyPrayerSchedule>[]);
+    registerFallbackValue(
+      DailyPrayerSchedule(
+        date: DateTime(2026, 12, 29),
+        location: PrayerLocation.defaultAlgiers,
+        times: <PrayerType, DateTime>{},
+        tomorrowFajr: DateTime(2026, 12, 30, 6),
+      ),
+    );
   });
 
   late _MockLocationRepository mockLocation;
@@ -46,6 +54,15 @@ void main() {
         hijriOffsetDays: any(named: 'hijriOffsetDays'),
       ),
     ).thenAnswer((_) async => const Success<int>(35));
+    when(
+      () => mockNotifications.syncOngoingCountdownNotification(
+        schedule: any(named: 'schedule'),
+        settings: any(named: 'settings'),
+        now: any(named: 'now'),
+        hijriOffsetDays: any(named: 'hijriOffsetDays'),
+        useArabicDigits: any(named: 'useArabicDigits'),
+      ),
+    ).thenAnswer((_) async {});
 
     final container = ProviderContainer(
       overrides: [

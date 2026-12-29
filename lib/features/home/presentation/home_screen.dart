@@ -17,6 +17,8 @@ import '../../hadith/presentation/hadith_providers.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../memorization/presentation/memorization_providers.dart';
+import '../../mushaf_scanned/presentation/mushaf_scanned_providers.dart';
+import '../../onboarding/presentation/onboarding_providers.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/quran_entities.dart';
@@ -137,11 +139,20 @@ class HomeScreen extends ConsumerWidget {
           );
 
         case HomeCardId.smartContext:
+          final preferScanned =
+              ref.watch(preferredMushafStyleProvider) ==
+              PreferredMushafStyle.scanned;
+          final scannedTotalPages = ref
+              .watch(mushafScannedPrefsProvider)
+              .selectedEdition
+              .totalPages;
           final smart = TimeAwareSmartCard.resolve(
             schedule: prayerState.schedule,
             now: now,
             hijriOffsetDays: prefs.hijriOffsetDays,
             useArabicDigits: prefs.useArabicDigits,
+            preferScanned: preferScanned,
+            scannedTotalPages: scannedTotalPages,
           );
           return Card(
             color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.72),
@@ -152,90 +163,126 @@ class HomeScreen extends ConsumerWidget {
                   : unawaited(context.push(smart.route)),
               child: Padding(
                 padding: const EdgeInsets.all(WirdDesignTokens.spaceLg),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface.withValues(
-                          alpha: 0.75,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface.withValues(
+                              alpha: 0.75,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            smart.icon,
+                            color: theme.colorScheme.primary,
+                            size: 22,
+                          ),
                         ),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        smart.icon,
-                        color: theme.colorScheme.primary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                smart.tagAr,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (smart.fastingBadgeAr != null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary.withValues(
-                                      alpha: 0.14,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    smart.fastingBadgeAr!,
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    smart.tagAr,
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: theme.colorScheme.primary,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                  if (smart.fastingBadgeAr != null)
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => unawaited(
+                                        context.push(AppRoutes.hijriCalendar),
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.primary
+                                              .withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          smart.fastingBadgeAr!,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                smart.titleAr,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                smart.subtitleAr,
+                                style: theme.textTheme.bodySmall,
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            smart.titleAr,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        if (smart.secondaryActionLabelAr != null &&
+                            smart.secondaryRoute != null)
+                          OutlinedButton(
+                            onPressed: () =>
+                                unawaited(context.push(smart.secondaryRoute!)),
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: Text(smart.secondaryActionLabelAr!),
+                          ),
+                        FilledButton.tonal(
+                          onPressed: () => smart.isTabRoute
+                              ? context.go(smart.route)
+                              : unawaited(context.push(smart.route)),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            smart.subtitleAr,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () => smart.isTabRoute
-                          ? context.go(smart.route)
-                          : unawaited(context.push(smart.route)),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
+                          child: Text(smart.actionLabelAr),
                         ),
-                      ),
-                      child: Text(smart.actionLabelAr),
+                      ],
                     ),
                   ],
                 ),
@@ -355,7 +402,7 @@ class HomeScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const WirdSectionHeader(title: 'الورد السريع'),
-              _QuickWirdStrip(now: now),
+              _QuickWirdStrip(now: now, useArabicDigits: prefs.useArabicDigits),
             ],
           );
 
@@ -888,7 +935,7 @@ class _HeroBanner extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'سورة الرعد • الآية ٢٨',
+                          'سورة الرعد • الآية 28',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: ext.goldAccent,
                             fontWeight: FontWeight.w600,
@@ -1127,15 +1174,19 @@ class _DailyHadithCard extends StatelessWidget {
 }
 
 class _QuickWirdStrip extends StatelessWidget {
-  const _QuickWirdStrip({required this.now});
+  const _QuickWirdStrip({required this.now, required this.useArabicDigits});
 
   final DateTime now;
+  final bool useArabicDigits;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = context.wirdColors;
-    final items = QuickWirdHelper.itemsFor(now);
+    final items = QuickWirdHelper.itemsFor(
+      now,
+      useArabicDigits: useArabicDigits,
+    );
 
     return Wrap(
       spacing: 8,

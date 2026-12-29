@@ -1,12 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../features/hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../../features/prayer_times/domain/adhan_diagnostics_entities.dart';
 import '../../../features/prayer_times/domain/prayer_calculator.dart';
 import '../../../features/prayer_times/domain/prayer_entities.dart';
-import '../utils/arabic_normalizer.dart';
+import '../utils/wird_number_formatter.dart';
 
 /// Safe MethodChannel bridge connecting Flutter with Wird's native Android
 /// home-screen widgets, deep-link launch intents, and `res/raw/` audio preview.
@@ -191,10 +190,11 @@ final class WirdPlatformBridge {
         hijri,
         useArabicDigits: useArabicDigits,
       );
-      final rawGreg = DateFormat('EEEE d MMMM yyyy', 'ar').format(day.date);
-      final gregAr = useArabicDigits
-          ? ArabicNormalizer.toArabicDigits(rawGreg)
-          : rawGreg;
+      final gregAr = WirdNumberFormatter.formatDate(
+        day.date,
+        'EEEE d MMMM yyyy',
+        useArabicDigits: useArabicDigits,
+      );
       final dateKey =
           '${day.date.year.toString().padLeft(4, '0')}-${day.date.month.toString().padLeft(2, '0')}-${day.date.day.toString().padLeft(2, '0')}';
 

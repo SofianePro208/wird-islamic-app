@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/router/app_router.dart';
 import '../../prayer_times/domain/prayer_entities.dart';
 import '../../prayer_times/domain/smart_reminders_planner.dart';
+import '../../quran/domain/quran_navigation_helper.dart';
 
 /// Contextual recommendation resolved deterministically from current time & day.
 @immutable
@@ -16,6 +17,8 @@ final class TimeAwareSmartCardData {
     required this.icon,
     this.isTabRoute = false,
     this.fastingBadgeAr,
+    this.secondaryActionLabelAr,
+    this.secondaryRoute,
   });
 
   final String tagAr;
@@ -26,13 +29,15 @@ final class TimeAwareSmartCardData {
   final IconData icon;
   final bool isTabRoute;
   final String? fastingBadgeAr;
+  final String? secondaryActionLabelAr;
+  final String? secondaryRoute;
 }
 
 /// Resolves the Time-Aware Smart Card for the Modular Home Dashboard:
-/// - Friday until Maghrib: Surah Al-Kahf & Salawat
-/// - After Fajr until Dhuhr (incl. Duha): Morning Adhkar
-/// - After Asr until Maghrib: Evening Adhkar
-/// - After Isha & overnight: Surah Al-Mulk & Sleep Adhkar
+/// - Friday until Maghrib: Surah Al-Kahf (18, p. 293) & Salawat
+/// - After Fajr until Dhuhr (incl. Duha): Morning Adhkar (category 1)
+/// - After Asr until Maghrib: Evening Adhkar (category 2)
+/// - After Isha & overnight: Surah Al-Mulk (67, p. 562) & Sleep Adhkar (category 4)
 /// - Midday fallback (Dhuhr to Asr): Daily Quran Khatmah Wird
 abstract final class TimeAwareSmartCard {
   static TimeAwareSmartCardData resolve({
@@ -40,6 +45,8 @@ abstract final class TimeAwareSmartCard {
     required DateTime now,
     int hijriOffsetDays = 0,
     bool useArabicDigits = false,
+    bool preferScanned = false,
+    int scannedTotalPages = 604,
   }) {
     final fajr = schedule.timeOf(PrayerType.fajr);
     final dhuhr = schedule.timeOf(PrayerType.dhuhr);
@@ -59,7 +66,13 @@ abstract final class TimeAwareSmartCard {
         titleAr: 'سورة الكهف والصلاة على النبي ﷺ',
         subtitleAr: 'اغتنم نور الجمعة بقراءة سورة الكهف والإكثار من الصلاة والسلام على النبي ﷺ.',
         actionLabelAr: 'قراءة الكهف',
-        route: '${AppRoutes.quranRead}?surah=18&ayah=1',
+        route: QuranNavigationHelper.buildReadRoute(
+          page: 293,
+          surahId: 18,
+          ayahNumber: 1,
+          preferScanned: preferScanned,
+          scannedTotalPages: scannedTotalPages,
+        ),
         icon: Icons.auto_awesome_rounded,
         fastingBadgeAr: fastingBadge,
       );
@@ -72,7 +85,16 @@ abstract final class TimeAwareSmartCard {
         titleAr: 'سورة الملك وأذكار النوم',
         subtitleAr: 'اختم يومك بسورة الملك المنجية وأذكار النوم لسكينة القلب وحفظ الله.',
         actionLabelAr: 'قراءة الملك',
-        route: '${AppRoutes.quranRead}?surah=67&ayah=1',
+        route: QuranNavigationHelper.buildReadRoute(
+          page: 562,
+          surahId: 67,
+          ayahNumber: 1,
+          preferScanned: preferScanned,
+          scannedTotalPages: scannedTotalPages,
+        ),
+        secondaryActionLabelAr: 'أذكار النوم',
+        secondaryRoute:
+            '/adhkar/category/4?title=${Uri.encodeComponent('أذكار النوم')}',
         icon: Icons.nights_stay_rounded,
         fastingBadgeAr: fastingBadge,
       );
@@ -86,7 +108,8 @@ abstract final class TimeAwareSmartCard {
         subtitleAr:
             'حان وقت أذكار المساء قبل الغروب لتحفظ نفسك وتختم نهارك بذكر الله.',
         actionLabelAr: 'فتح الأذكار',
-        route: '/adhkar/category/2?title=%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D8%A1',
+        route:
+            '/adhkar/category/2?title=${Uri.encodeComponent('أذكار المساء')}',
         icon: Icons.wb_twilight_rounded,
         fastingBadgeAr: fastingBadge,
       );
@@ -99,7 +122,8 @@ abstract final class TimeAwareSmartCard {
         titleAr: 'أذكار الصباح وصلاة الضحى',
         subtitleAr: 'ابدأ يومك بأذكار الصباح ولا تنسَ ركعتي الضحى بعد الشروق ببركة واطمئنان.',
         actionLabelAr: 'أذكار الصباح',
-        route: '/adhkar/category/1?title=%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD',
+        route:
+            '/adhkar/category/1?title=${Uri.encodeComponent('أذكار الصباح')}',
         icon: Icons.wb_sunny_rounded,
         fastingBadgeAr: fastingBadge,
       );

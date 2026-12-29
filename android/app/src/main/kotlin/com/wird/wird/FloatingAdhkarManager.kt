@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -30,10 +32,8 @@ import kotlin.math.abs
 
 /**
  * Manages local persistence, quiet-hours evaluation, periodic AlarmManager
- * scheduling, and the non-focusable WindowManager floating Dhikr overlay card.
- *
- * Uses `FLAG_NOT_FOCUSABLE` so normal phone usage is never interrupted, and
- * supports swipe-to-dismiss, tap-to-next, close button, and auto-hide timers.
+ * scheduling, Quick Settings tile sync, and the non-focusable WindowManager
+ * floating Dhikr overlay card (4 theme styles, 4..20s duration, swipe/tap).
  */
 object FloatingAdhkarManager {
     private const val PREFS_NAME = "wird_floating_adhkar_prefs"
@@ -81,11 +81,25 @@ object FloatingAdhkarManager {
         }
     }
 
+    fun syncQuickSettingsTile(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                TileService.requestListeningState(
+                    context.applicationContext,
+                    ComponentName(context.applicationContext, FloatingAdhkarTileService::class.java),
+                )
+            } catch (_: Exception) {
+                // Safe no-op if tile has not been added to Quick Settings yet.
+            }
+        }
+    }
+
     fun saveConfig(context: Context, payloadJson: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CONFIG_JSON, payloadJson)
             .apply()
+        syncQuickSettingsTile(context)
     }
 
     private fun readConfig(context: Context): JSONObject {
@@ -113,6 +127,7 @@ object FloatingAdhkarManager {
                 mainHandler.post { removeActiveViewNow(wm) }
             }
         }
+        syncQuickSettingsTile(context)
     }
 
     fun isWithinQuietHours(config: JSONObject, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -259,10 +274,44 @@ object FloatingAdhkarManager {
 
         val entries = readEntries(config)
         var currentEntry = nextEntry(context, entries)
-        val durationMs = config.optInt("durationSeconds", 8).coerceIn(5, 20) * 1000L
+        val durationMs = config.optInt("durationSeconds", 8).coerceIn(4, 20) * 1000L
         val fontScale = config.optDouble("fontScale", 1.0).toFloat().coerceIn(0.8f, 1.4f)
         val opacity = config.optDouble("opacity", 0.94).toFloat().coerceIn(0.4f, 1.0f)
         val position = config.optString("position", "top")
+        val themeStyle = config.optString("themeStyle", "dark")
+        val themePrimary = config.optInt("themePrimaryArgb", Color.rgb(15, 92, 74))
+
+        val (baseBg, borderRgb, titleColor, bodyColor, hintColor) = when (themeStyle) {
+            "light" -> arrayOf(
+                Color.rgb(250, 248, 244),
+                Color.rgb(15, 92, 74),
+                Color.parseColor("#0F5C4A"),
+                Color.parseColor("#16231F"),
+                Color.parseColor("#566862"),
+            )
+            "appTheme" -> arrayOf(
+                Color.rgb(Color.red(themePrimary), Color.green(themePrimary), Color.blue(themePrimary)),
+                Color.rgb(255, 255, 255),
+                Color.parseColor("#F5E8C4"),
+                Color.WHITE,
+                Color.parseColor("#DDE8E4"),
+            )
+            "glass" -> arrayOf(
+                Color.rgb(16, 29, 36),
+                Color.rgb(255, 255, 255),
+                Color.parseColor("#F2DC99"),
+                Color.WHITE,
+                Color.parseColor("#D5E4E8"),
+            )
+            else -> arrayOf(
+                Color.rgb(14, 43, 36),
+                Color.rgb(217, 184, 115),
+                Color.parseColor("#E3BE62"),
+                Color.WHITE,
+                Color.parseColor("#AFCBC2"),
+            )
+        }
+        val effectiveOpacity = if (themeStyle == "glass") opacity.coerceAtMost(0.72f) else opacity
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -274,10 +323,13 @@ object FloatingAdhkarManager {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(context, 18f).toFloat()
-                val bgAlpha = (opacity * 255f).toInt().coerceIn(102, 255)
-                setColor(Color.argb(bgAlpha, 14, 43, 36))
-                val strokeAlpha = (opacity * 190f).toInt().coerceIn(90, 220)
-                setStroke(dp(context, 1.2f), Color.argb(strokeAlpha, 217, 184, 115))
+                val bgAlpha = (effectiveOpacity * 255f).toInt().coerceIn(102, 255)
+                setColor(Color.argb(bgAlpha, Color.red(baseBg), Color.green(baseBg), Color.blue(baseBg)))
+                val strokeAlpha = (effectiveOpacity * 190f).toInt().coerceIn(90, 220)
+                setStroke(
+                    dp(context, 1.2f),
+                    Color.argb(strokeAlpha, Color.red(borderRgb), Color.green(borderRgb), Color.blue(borderRgb)),
+                )
             }
             elevation = dp(context, 10f).toFloat()
         }
@@ -289,7 +341,7 @@ object FloatingAdhkarManager {
 
         val titleView = TextView(context).apply {
             text = "وِرد • ${currentEntry.first}"
-            setTextColor(Color.parseColor("#E3BE62"))
+            setTextColor(titleColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             setTypeface(typeface, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -297,7 +349,7 @@ object FloatingAdhkarManager {
 
         val closeView = TextView(context).apply {
             text = "✕"
-            setTextColor(Color.parseColor("#D5E6E0"))
+            setTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
             val size = dp(context, 28f)
@@ -309,7 +361,7 @@ object FloatingAdhkarManager {
 
         val bodyView = TextView(context).apply {
             text = currentEntry.second
-            setTextColor(Color.WHITE)
+            setTextColor(bodyColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * fontScale)
             setTypeface(typeface, Typeface.BOLD)
             setLineSpacing(dp(context, 3f).toFloat(), 1.15f)
@@ -318,7 +370,7 @@ object FloatingAdhkarManager {
 
         val hintView = TextView(context).apply {
             text = "اضغط للذكر التالي • اسحب للإغلاق"
-            setTextColor(Color.parseColor("#AFCBC2"))
+            setTextColor(hintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         }
 

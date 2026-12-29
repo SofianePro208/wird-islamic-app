@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
@@ -11,6 +10,7 @@ import '../../../app/theme/wird_theme.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
@@ -110,7 +110,9 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
     final state = ref.read(prayerTimesProvider);
     final current = state.settings.modeFor(prayer);
     final next = switch (current) {
-      PrayerNotificationMode.adhan => PrayerNotificationMode.silent,
+      PrayerNotificationMode.adhan => PrayerNotificationMode.shortTakbir,
+      PrayerNotificationMode.shortTakbir => PrayerNotificationMode.calmTone,
+      PrayerNotificationMode.calmTone => PrayerNotificationMode.silent,
       PrayerNotificationMode.silent => PrayerNotificationMode.off,
       PrayerNotificationMode.off => PrayerNotificationMode.adhan,
     };
@@ -173,10 +175,11 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       brightness: theme.brightness,
     );
     final useArabicDigits = prefs.useArabicDigits;
-    final rawDateLabel = DateFormat(
+    final gregDateLabel = WirdNumberFormatter.formatDate(
+      displayDate,
       'EEEE d MMMM yyyy',
-      'ar',
-    ).format(schedule.date);
+      useArabicDigits: useArabicDigits,
+    );
     final hijriInfo = _dayOffset == 0
         ? ref.watch(todayHijriProvider)
         : HijriCalendarService.toHijriWithOffset(
@@ -187,8 +190,7 @@ class _PrayerTimesScreenState extends ConsumerState<PrayerTimesScreen>
       hijriInfo,
       useArabicDigits: useArabicDigits,
     );
-    final dateLabel =
-        '$hijriLabel • ${useArabicDigits ? ArabicNormalizer.toArabicDigits(rawDateLabel) : rawDateLabel}';
+    final dateLabel = '$hijriLabel • $gregDateLabel';
 
     final scheduledText = ArabicNormalizer.formatNumber(
       state.scheduledCount,
@@ -513,7 +515,7 @@ class _ExtraTimesCard extends StatelessWidget {
             icon: Icons.wb_sunny_outlined,
             accentColor: ext.goldAccent,
             title: 'وقت صلاة الضحى',
-            subtitle: 'يبدأ بعد الشروق بـ ١٥ د وينتهي قبل الظهر بـ ١٠ د',
+            subtitle: 'يبدأ بعد الشروق بـ 15 د وينتهي قبل الظهر بـ 10 د',
             timeLabel: '$duhaStart – $duhaEnd',
           ),
           const Divider(),
@@ -1079,9 +1081,14 @@ class _PrayerTimeRow extends StatelessWidget {
     final iconData =
         !notificationsMasterOn || mode == PrayerNotificationMode.off
         ? Icons.notifications_off_outlined
-        : mode == PrayerNotificationMode.silent
-        ? Icons.notifications_outlined
-        : Icons.notifications_active_rounded;
+        : switch (mode) {
+            PrayerNotificationMode.silent => Icons.vibration_rounded,
+            PrayerNotificationMode.calmTone => Icons.notifications_outlined,
+            PrayerNotificationMode.shortTakbir =>
+              Icons.notifications_active_outlined,
+            PrayerNotificationMode.adhan => Icons.notifications_active_rounded,
+            PrayerNotificationMode.off => Icons.notifications_off_outlined,
+          };
 
     final rowBg = isNext
         ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)

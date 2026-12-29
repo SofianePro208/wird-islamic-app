@@ -207,8 +207,8 @@ abstract final class MushafEditionRegistry {
     // ─── Hafs 'an Asim (5) ────────────────────────────────────────────────
     MushafEdition(
       id: 'madinah_classic_hafs',
-      nameAr: 'مصحف المدينة الكلاسيكي (١٤٠٥هـ)',
-      subtitleAr: '١٥ سطراً • طبعة عالية الوضوح وخفيفة الحجم',
+      nameAr: 'مصحف المدينة الكلاسيكي (1405هـ)',
+      subtitleAr: '15 سطراً • طبعة عالية الوضوح وخفيفة الحجم',
       sourceLabelAr: 'مجمع الملك فهد / Quran.com',
       riwayah: QuranRiwayah.hafs,
       totalPages: 604,
@@ -287,8 +287,8 @@ abstract final class MushafEditionRegistry {
     // ─── IndoPak 15-Line Naskh (1) ───────────────────────────────────────
     MushafEdition(
       id: 'indopak_15_line',
-      nameAr: 'المصحف الهندي / النستعليق (١٥ سطراً — ٦١٠ صفحة)',
-      subtitleAr: 'طبعة ١٥ سطراً القياسية بالرسم الهندي الواضح',
+      nameAr: 'المصحف الهندي / النستعليق (15 سطراً — 610 صفحة)',
+      subtitleAr: 'طبعة 15 سطراً القياسية بالرسم الهندي الواضح',
       sourceLabelAr: 'IndoPak 15-Line / jsDelivr CDN',
       riwayah: QuranRiwayah.hafs,
       totalPages: 610,

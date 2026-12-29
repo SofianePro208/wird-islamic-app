@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -16,6 +15,7 @@ import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../prayer_times/domain/prayer_calculator.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/presentation/khatmah_providers.dart';
@@ -370,7 +370,6 @@ class _ImsakiyahTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = context.wirdColors;
-    final dateFmt = DateFormat('d/M', 'ar');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
@@ -451,7 +450,15 @@ class _ImsakiyahTab extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            DataCell(Text(dateFmt.format(r.gregorianDate))),
+                            DataCell(
+                              Text(
+                                WirdNumberFormatter.formatDate(
+                                  r.gregorianDate,
+                                  'd/M',
+                                  useArabicDigits: useArabicDigits,
+                                ),
+                              ),
+                            ),
                             DataCell(
                               Text(
                                 PrayerCalculator.formatTime24(

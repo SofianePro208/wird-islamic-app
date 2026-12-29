@@ -19,17 +19,39 @@ enum FloatingDhikrPosition {
   }
 }
 
+/// Visual theme style applied to the native floating Dhikr overlay card.
+enum FloatingDhikrTheme {
+  dark('داكن'),
+  light('فاتح'),
+  appTheme('لون الثيم'),
+  glass('زجاجي');
+
+  const FloatingDhikrTheme(this.labelAr);
+  final String labelAr;
+
+  static FloatingDhikrTheme fromKey(String? key) {
+    return FloatingDhikrTheme.values.firstWhere(
+      (value) => value.name == key,
+      orElse: () => FloatingDhikrTheme.dark,
+    );
+  }
+}
+
 /// Curated offline remembrance categories offered in the floating overlay.
 enum FloatingDhikrCategory {
-  tasbih('تسبيح'),
-  istighfar('استغفار'),
-  salawat('صلاة على النبي ﷺ'),
-  varied('أذكار منوعة');
+  tasbih('التسبيح والتهليل'),
+  istighfar('الاستغفار'),
+  salawat('الصلاة على النبي ﷺ'),
+  quranicDuas('الأدعية القرآنية'),
+  morningEvening('أذكار الصباح والمساء');
 
   const FloatingDhikrCategory(this.labelAr);
   final String labelAr;
 
   static FloatingDhikrCategory? fromKey(String? key) {
+    if (key == 'varied') {
+      return FloatingDhikrCategory.quranicDuas;
+    }
     for (final value in FloatingDhikrCategory.values) {
       if (value.name == key) {
         return value;
@@ -63,7 +85,7 @@ final class FloatingDhikrEntry {
 /// Supported periodic intervals (minutes) requested for floating adhkar.
 const List<int> kFloatingDhikrIntervals = <int>[5, 10, 15, 30, 60];
 
-/// Curated authentic offline Dhikr pool spanning all 4 categories.
+/// Curated authentic offline Dhikr pool spanning all 5 categories.
 const List<FloatingDhikrEntry> kDefaultFloatingDhikrPool = <FloatingDhikrEntry>[
   FloatingDhikrEntry(
     category: FloatingDhikrCategory.tasbih,
@@ -101,12 +123,6 @@ const List<FloatingDhikrEntry> kDefaultFloatingDhikrPool = <FloatingDhikrEntry>[
     source: 'أبو داود والترمذي',
   ),
   FloatingDhikrEntry(
-    category: FloatingDhikrCategory.istighfar,
-    text:
-        'لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ',
-    source: 'الأنبياء: 87',
-  ),
-  FloatingDhikrEntry(
     category: FloatingDhikrCategory.salawat,
     text: 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
     source: 'صحيح مسلم',
@@ -122,29 +138,45 @@ const List<FloatingDhikrEntry> kDefaultFloatingDhikrPool = <FloatingDhikrEntry>[
     source: 'صحيح مسلم',
   ),
   FloatingDhikrEntry(
-    category: FloatingDhikrCategory.varied,
+    category: FloatingDhikrCategory.quranicDuas,
+    text: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+    source: 'البقرة: 201',
+  ),
+  FloatingDhikrEntry(
+    category: FloatingDhikrCategory.quranicDuas,
+    text:
+        'لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ',
+    source: 'الأنبياء: 87',
+  ),
+  FloatingDhikrEntry(
+    category: FloatingDhikrCategory.quranicDuas,
     text: 'حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ',
     source: 'آل عمران: 173',
   ),
   FloatingDhikrEntry(
-    category: FloatingDhikrCategory.varied,
+    category: FloatingDhikrCategory.quranicDuas,
+    text: 'رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً',
+    source: 'آل عمران: 8',
+  ),
+  FloatingDhikrEntry(
+    category: FloatingDhikrCategory.morningEvening,
     text: 'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ',
     source: 'أبو داود وابن ماجه',
   ),
   FloatingDhikrEntry(
-    category: FloatingDhikrCategory.varied,
-    text: 'يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ',
-    source: 'الترمذي',
+    category: FloatingDhikrCategory.morningEvening,
+    text: 'بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    source: 'أبو داود والترمذي',
   ),
   FloatingDhikrEntry(
-    category: FloatingDhikrCategory.varied,
+    category: FloatingDhikrCategory.morningEvening,
+    text: 'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ',
+    source: 'النسائي والحاكم',
+  ),
+  FloatingDhikrEntry(
+    category: FloatingDhikrCategory.morningEvening,
     text: 'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ',
     source: 'أبو داود والنسائي',
-  ),
-  FloatingDhikrEntry(
-    category: FloatingDhikrCategory.varied,
-    text: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
-    source: 'البقرة: 201',
   ),
 ];
 
@@ -156,13 +188,15 @@ final class FloatingAdhkarConfig {
     this.intervalMinutes = 15,
     this.durationSeconds = 8,
     this.position = FloatingDhikrPosition.top,
+    this.themeStyle = FloatingDhikrTheme.dark,
     this.fontScale = 1.0,
     this.opacity = 0.94,
     this.categories = const <FloatingDhikrCategory>{
       FloatingDhikrCategory.tasbih,
       FloatingDhikrCategory.istighfar,
       FloatingDhikrCategory.salawat,
-      FloatingDhikrCategory.varied,
+      FloatingDhikrCategory.quranicDuas,
+      FloatingDhikrCategory.morningEvening,
     },
     this.quietHoursEnabled = true,
     this.quietStartMinutes = 23 * 60,
@@ -173,6 +207,7 @@ final class FloatingAdhkarConfig {
   final int intervalMinutes;
   final int durationSeconds;
   final FloatingDhikrPosition position;
+  final FloatingDhikrTheme themeStyle;
   final double fontScale;
   final double opacity;
   final Set<FloatingDhikrCategory> categories;
@@ -239,6 +274,7 @@ final class FloatingAdhkarConfig {
     int? intervalMinutes,
     int? durationSeconds,
     FloatingDhikrPosition? position,
+    FloatingDhikrTheme? themeStyle,
     double? fontScale,
     double? opacity,
     Set<FloatingDhikrCategory>? categories,
@@ -257,8 +293,9 @@ final class FloatingAdhkarConfig {
       intervalMinutes: _normalizeInterval(
         intervalMinutes ?? this.intervalMinutes,
       ),
-      durationSeconds: (durationSeconds ?? this.durationSeconds).clamp(5, 20),
+      durationSeconds: (durationSeconds ?? this.durationSeconds).clamp(4, 20),
       position: position ?? this.position,
+      themeStyle: themeStyle ?? this.themeStyle,
       fontScale: (fontScale ?? this.fontScale).clamp(0.8, 1.4),
       opacity: (opacity ?? this.opacity).clamp(0.4, 1.0),
       categories: safeCategories,
@@ -274,8 +311,9 @@ final class FloatingAdhkarConfig {
   Map<String, Object> toJson() => <String, Object>{
     'enabled': enabled,
     'intervalMinutes': _normalizeInterval(intervalMinutes),
-    'durationSeconds': durationSeconds.clamp(5, 20),
+    'durationSeconds': durationSeconds.clamp(4, 20),
     'position': position.name,
+    'themeStyle': themeStyle.name,
     'fontScale': fontScale.clamp(0.8, 1.4),
     'opacity': opacity.clamp(0.4, 1.0),
     'categories': categories.map((c) => c.name).toList(growable: false),
@@ -284,9 +322,13 @@ final class FloatingAdhkarConfig {
     'quietEndMinutes': quietEndMinutes.clamp(0, 1439),
   };
 
-  /// Builds the full native Android payload including offline Dhikr entries.
-  Map<String, Object> toNativePayload() => <String, Object>{
+  /// Builds the full native Android payload including offline Dhikr entries
+  /// and optional active app theme color.
+  Map<String, Object> toNativePayload({
+    int? themePrimaryArgb,
+  }) => <String, Object>{
     ...toJson(),
+    'themePrimaryArgb': ?themePrimaryArgb,
     'entries': activeEntries().map((e) => e.toJson()).toList(growable: false),
   };
 
@@ -319,8 +361,11 @@ final class FloatingAdhkarConfig {
           (decoded['intervalMinutes'] as num?)?.toInt() ?? 15,
         ),
         durationSeconds: ((decoded['durationSeconds'] as num?)?.toInt() ?? 8)
-            .clamp(5, 20),
+            .clamp(4, 20),
         position: FloatingDhikrPosition.fromKey(decoded['position'] as String?),
+        themeStyle: FloatingDhikrTheme.fromKey(
+          decoded['themeStyle'] as String?,
+        ),
         fontScale: ((decoded['fontScale'] as num?)?.toDouble() ?? 1.0).clamp(
           0.8,
           1.4,

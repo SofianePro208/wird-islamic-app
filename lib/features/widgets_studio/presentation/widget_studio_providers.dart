@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../floating_adhkar/domain/floating_adhkar_entities.dart';
 import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
@@ -60,7 +60,10 @@ final class WidgetStyleNotifier extends Notifier<WidgetStyleConfig> {
   }
 
   Future<bool> applyStyle(WidgetStyleConfig config) async {
-    final normalized = config.copyWith(useSystemDefault: false);
+    final normalized = config.presetId == 'auto'
+        ? config.copyWith(useSystemDefault: true)
+        : config.copyWith(useSystemDefault: false);
+    final useArabicDigits = ref.read(userPreferencesProvider).useArabicDigits;
     await ref.read(widgetStudioRepositoryProvider).save(normalized);
     if (!ref.mounted) {
       return false;
@@ -68,11 +71,12 @@ final class WidgetStyleNotifier extends Notifier<WidgetStyleConfig> {
     state = normalized;
     return ref
         .read(wirdPlatformBridgeProvider)
-        .applyWidgetStyle(normalized.toJson());
+        .applyWidgetStyle(normalized.toJson(useArabicDigits: useArabicDigits));
   }
 
   Future<bool> resetToSystemDefault() async {
     const defaults = WidgetStyleConfig();
+    final useArabicDigits = ref.read(userPreferencesProvider).useArabicDigits;
     await ref.read(widgetStudioRepositoryProvider).save(defaults);
     if (!ref.mounted) {
       return false;
@@ -80,7 +84,7 @@ final class WidgetStyleNotifier extends Notifier<WidgetStyleConfig> {
     state = defaults;
     return ref
         .read(wirdPlatformBridgeProvider)
-        .applyWidgetStyle(defaults.toJson());
+        .applyWidgetStyle(defaults.toJson(useArabicDigits: useArabicDigits));
   }
 }
 
@@ -156,10 +160,11 @@ Future<Map<String, Object?>> buildExtraWidgetsSnapshot(
     hijri,
     useArabicDigits: prefs.useArabicDigits,
   );
-  final rawGreg = DateFormat('EEEE d MMMM yyyy', 'ar').format(referenceNow);
-  final gregorianAr = prefs.useArabicDigits
-      ? ArabicNormalizer.toArabicDigits(rawGreg)
-      : rawGreg;
+  final gregorianAr = WirdNumberFormatter.formatDate(
+    referenceNow,
+    'EEEE d MMMM yyyy',
+    useArabicDigits: prefs.useArabicDigits,
+  );
   final upcoming = HijriCalendarService.upcomingEvents(
     today: referenceNow,
     offsetDays: prefs.hijriOffsetDays,

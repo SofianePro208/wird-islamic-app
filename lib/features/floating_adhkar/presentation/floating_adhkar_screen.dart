@@ -5,12 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
-import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../prayer_times/presentation/prayer_providers.dart';
 import '../domain/floating_adhkar_entities.dart';
 import 'floating_adhkar_providers.dart';
 
 /// Complete settings & live preview screen for Android's Floating Adhkar Overlay.
+///
+/// Automatically activates pending overlay activation when returning from
+/// Android system settings (`AppLifecycleState.resumed`) and shows an immediate
+/// floating Dhikr card so the user verifies it works immediately.
 class FloatingAdhkarScreen extends ConsumerStatefulWidget {
   const FloatingAdhkarScreen({super.key});
 
@@ -36,7 +41,21 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(floatingAdhkarProvider.notifier).refreshPermission());
+      unawaited(
+        ref.read(floatingAdhkarProvider.notifier).refreshPermission().then((
+          autoEnabled,
+        ) {
+          if (autoEnabled && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'تم تفعيل الأذكار العائمة تلقائياً وعرض معاينة فورية.',
+                ),
+              ),
+            );
+          }
+        }),
+      );
     }
   }
 
@@ -68,6 +87,40 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
         );
   }
 
+  ({Color bg, Color border, Color title, Color body, Color hint})
+  _previewPalette(FloatingDhikrTheme style, ThemeData theme) {
+    return switch (style) {
+      FloatingDhikrTheme.dark => (
+        bg: const Color(0xFF0E2B24),
+        border: const Color(0xFFD9B873).withValues(alpha: 0.72),
+        title: const Color(0xFFE3BE62),
+        body: Colors.white,
+        hint: const Color(0xFFAECBC2),
+      ),
+      FloatingDhikrTheme.light => (
+        bg: const Color(0xFFFAF8F4),
+        border: const Color(0xFF0F5C4A).withValues(alpha: 0.35),
+        title: const Color(0xFF0F5C4A),
+        body: const Color(0xFF16231F),
+        hint: const Color(0xFF566862),
+      ),
+      FloatingDhikrTheme.appTheme => (
+        bg: theme.colorScheme.primary,
+        border: Colors.white.withValues(alpha: 0.45),
+        title: theme.colorScheme.onPrimary.withValues(alpha: 0.9),
+        body: theme.colorScheme.onPrimary,
+        hint: theme.colorScheme.onPrimary.withValues(alpha: 0.78),
+      ),
+      FloatingDhikrTheme.glass => (
+        bg: const Color(0xFF101D24).withValues(alpha: 0.58),
+        border: Colors.white.withValues(alpha: 0.55),
+        title: const Color(0xFFF2DC99),
+        body: Colors.white,
+        hint: const Color(0xFFD5E4E8),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -79,14 +132,15 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
       userPreferencesProvider.select((p) => p.useArabicDigits),
     );
     final previewEntry = config.activeEntries().first;
+    final palette = _previewPalette(config.themeStyle, theme);
 
     String fmtNum(int n) =>
-        ArabicNormalizer.formatNumber(n, useArabicDigits: useArabicDigits);
+        WirdNumberFormatter.formatInt(n, useArabicDigits: useArabicDigits);
 
-    String fmtTime(int minutes) {
-      final raw = FloatingAdhkarConfig.formatMinutesOfDay(minutes);
-      return useArabicDigits ? ArabicNormalizer.toArabicDigits(raw) : raw;
-    }
+    String fmtTime(int minutes) => WirdNumberFormatter.formatMinutesOfDay(
+      minutes,
+      useArabicDigits: useArabicDigits,
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('الأذكار العائمة')),
@@ -95,10 +149,44 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
         children: [
           _PermissionCard(
             hasPermission: state.hasOverlayPermission,
+            pendingEnable: state.pendingEnableFloatingAdhkar,
             onRequestPermission: () =>
-                unawaited(notifier.openOverlayPermissionSettings()),
+                unawaited(notifier.requestEnableAfterPermission()),
             onRecheck: () => unawaited(notifier.refreshPermission()),
           ),
+          if (state.notificationsMissingWarning && config.enabled) ...[
+            const SizedBox(height: 10),
+            Card(
+              color: theme.colorScheme.errorContainer.withValues(alpha: 0.55),
+              child: ListTile(
+                leading: Icon(
+                  Icons.notifications_off_outlined,
+                  color: theme.colorScheme.onErrorContainer,
+                ),
+                title: Text(
+                  'إذن الإشعارات غير مفعّل',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+                subtitle: Text(
+                  'يُوصى بمنح إذن الإشعارات لضمان عمل خدمة الأذكار العائمة بثبات في أندرويد 14–16.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: () => unawaited(
+                    ref
+                        .read(adhanNotificationServiceProvider)
+                        .requestPermissions()
+                        .then((_) => notifier.refreshPermission()),
+                  ),
+                  child: const Text('تفعيل'),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Card(
             child: SwitchListTile(
@@ -109,6 +197,8 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
               subtitle: Text(
                 config.enabled
                     ? 'تظهر كل ${fmtNum(config.intervalMinutes)} دقيقة لمدة ${fmtNum(config.durationSeconds)} ثوانٍ'
+                    : state.pendingEnableFloatingAdhkar
+                    ? 'بانتظار منح الإذن للتفعيل التلقائي فور العودة'
                     : 'موقوفة حالياً ولا تستهلك البطارية',
                 style: theme.textTheme.bodySmall,
               ),
@@ -119,10 +209,22 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                   return;
                 }
                 if (enabled && !ok) {
+                  await notifier.requestEnableAfterPermission();
+                  if (!context.mounted) {
+                    return;
+                  }
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'يرجى منح إذن «الظهور فوق التطبيقات الأخرى» أولاً لتفعيل الأذكار العائمة.',
+                        'فعّل إذن «الظهور فوق التطبيقات الأخرى» وستعمل الخدمة تلقائياً فور عودتك.',
+                      ),
+                    ),
+                  );
+                } else if (enabled && ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'تم تفعيل الأذكار العائمة وعرض معاينة فورية.',
                       ),
                     ),
                   );
@@ -151,11 +253,9 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0E2B24),
+                      color: palette.bg,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: const Color(0xFFD9B873).withValues(alpha: 0.72),
-                      ),
+                      border: Border.all(color: palette.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,16 +266,16 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                               child: Text(
                                 'وِرد • ${previewEntry.category.labelAr}',
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: const Color(0xFFE3BE62),
+                                  color: palette.title,
                                   fontWeight: FontWeight.w700,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.close_rounded,
                               size: 16,
-                              color: Color(0xFFCCDFD9),
+                              color: palette.hint,
                             ),
                           ],
                         ),
@@ -183,7 +283,7 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                         Text(
                           previewEntry.text,
                           style: TextStyle(
-                            color: Colors.white,
+                            color: palette.body,
                             fontSize: 15 * config.fontScale,
                             fontWeight: FontWeight.w600,
                             height: 1.55,
@@ -193,7 +293,7 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                         Text(
                           'اضغط للتالي • اسحب للإغلاق',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: const Color(0xFFAECBC2),
+                            color: palette.hint,
                           ),
                         ),
                       ],
@@ -239,6 +339,31 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
+                    'النمط اللوني للبطاقة',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final style in FloatingDhikrTheme.values)
+                        ChoiceChip(
+                          label: Text(style.labelAr),
+                          selected: config.themeStyle == style,
+                          onSelected: (_) => unawaited(
+                            notifier.updateConfig(
+                              config.copyWith(themeStyle: style),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  Text(
                     'معدل الظهور (بالدقائق)',
                     style: theme.textTheme.titleSmall,
                   ),
@@ -269,9 +394,9 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                   ),
                   Slider(
                     value: config.durationSeconds.toDouble(),
-                    min: 5,
+                    min: 4,
                     max: 20,
-                    divisions: 15,
+                    divisions: 16,
                     onChanged: (v) => unawaited(
                       notifier.updateConfig(
                         config.copyWith(durationSeconds: v.round()),
@@ -290,7 +415,7 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                               value: pos,
                               label: Text(switch (pos) {
                                 FloatingDhikrPosition.top => 'أعلى',
-                                FloatingDhikrPosition.center => 'وسط',
+                                FloatingDhikrPosition.center => 'منتصف',
                                 FloatingDhikrPosition.bottom => 'أسفل',
                               }),
                             ),
@@ -311,6 +436,26 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
                   _ValueRow(
                     label: 'حجم الخط العائم',
                     value: '${fmtNum((config.fontScale * 100).round())}%',
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final preset in const [
+                        ('صغير', 0.88),
+                        ('متوسط', 1.0),
+                        ('كبير', 1.22),
+                      ])
+                        ChoiceChip(
+                          label: Text(preset.$1),
+                          selected: (config.fontScale - preset.$2).abs() < 0.05,
+                          onSelected: (_) => unawaited(
+                            notifier.updateConfig(
+                              config.copyWith(fontScale: preset.$2),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   Slider(
                     value: config.fontScale,
@@ -430,11 +575,13 @@ class _FloatingAdhkarScreenState extends ConsumerState<FloatingAdhkarScreen>
 class _PermissionCard extends StatelessWidget {
   const _PermissionCard({
     required this.hasPermission,
+    required this.pendingEnable,
     required this.onRequestPermission,
     required this.onRecheck,
   });
 
   final bool hasPermission;
+  final bool pendingEnable;
   final VoidCallback onRequestPermission;
   final VoidCallback onRecheck;
 
@@ -480,6 +627,8 @@ class _PermissionCard extends StatelessWidget {
                       Text(
                         hasPermission
                             ? 'يمكن للتطبيق عرض بطاقة الذكر دون إزعاج أو تعطيل استخدام هاتفك.'
+                            : pendingEnable
+                            ? 'عند تفعيل الإذن والعودة إلى التطبيق، ستعمل الأذكار العائمة تلقائياً مع عرض معاينة فورية.'
                             : 'تسمح هذه الصلاحية بإظهار بطاقة ذكر صغيرة فوق التطبيقات الأخرى، ويمكنك إيقافها أو سحبها لإغلاقها في أي لحظة.',
                         style: theme.textTheme.bodySmall,
                       ),

@@ -104,7 +104,8 @@ class FloatingAdhkarService : Service() {
                 startForeground(NOTIF_ID, notification)
             }
         } catch (_: Exception) {
-            // Avoid crashing if OEM restricts specialUse promotion transiently.
+            // Android 14-16 may block FGS promotion if notification permission is missing;
+            // still allow WindowManager overlay display below since overlay permission is granted.
         }
     }
 }

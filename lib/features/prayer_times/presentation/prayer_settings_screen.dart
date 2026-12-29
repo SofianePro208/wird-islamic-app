@@ -10,7 +10,7 @@ import '../../../core/errors/failures.dart';
 import '../../../core/platform/wird_platform_bridge.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/storage/user_preferences.dart';
-import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../domain/prayer_entities.dart';
 import 'prayer_providers.dart';
@@ -165,8 +165,8 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
     final prefNotifier = ref.read(userPreferencesProvider.notifier);
     final permStatus = prayerState.notificationStatus;
     final hijriOffsetLabel = prefs.hijriOffsetDays == 0
-        ? '٠ يوم'
-        : '${prefs.hijriOffsetDays > 0 ? '+' : ''}${ArabicNormalizer.formatNumber(prefs.hijriOffsetDays, useArabicDigits: prefs.useArabicDigits)} يوم';
+        ? '${WirdNumberFormatter.formatInt(0, useArabicDigits: prefs.useArabicDigits)} يوم'
+        : '${prefs.hijriOffsetDays > 0 ? '+' : ''}${WirdNumberFormatter.formatInt(prefs.hijriOffsetDays, useArabicDigits: prefs.useArabicDigits)} يوم';
 
     return Scaffold(
       appBar: AppBar(title: const Text('إعدادات المواقيت والأذان')),
@@ -230,11 +230,11 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                   const Divider(),
                   SwitchListTile(
                     title: Text(
-                      'توقيت رمضان (أم القرى: +30 د للعشاء)',
+                      'توقيت رمضان (أم القرى: +${WirdNumberFormatter.formatInt(30, useArabicDigits: prefs.useArabicDigits)} د للعشاء)',
                       style: theme.textTheme.titleSmall,
                     ),
-                    subtitle: const Text(
-                      'يُحسب العشاء بعد المغرب بـ 120 دقيقة بدلاً من 90 دقيقة.',
+                    subtitle: Text(
+                      'يُحسب العشاء بعد المغرب بـ ${WirdNumberFormatter.formatInt(120, useArabicDigits: prefs.useArabicDigits)} دقيقة بدلاً من ${WirdNumberFormatter.formatInt(90, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
                     ),
                     value: settings.ramadanUmmAlQuraPlus30,
                     onChanged: (enabled) async {
@@ -284,6 +284,115 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const WirdSectionHeader(title: 'صوت أذان الفجر (مستقل)'),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    settings.fajrAdhanSound == null
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: settings.fajrAdhanSound == null
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    'نفس صوت باقي الصلوات',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: settings.fajrAdhanSound == null
+                          ? theme.colorScheme.primary
+                          : null,
+                    ),
+                  ),
+                  subtitle: Text(
+                    settings.adhanSound.labelAr,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  onTap: () async {
+                    final failure = await prayerNotifier.setFajrAdhanSound(
+                      null,
+                    );
+                    if (context.mounted) {
+                      _showResult(
+                        context,
+                        failure,
+                        okText: 'تم ربط أذان الفجر بصوت باقي الصلوات.',
+                      );
+                    }
+                  },
+                ),
+                for (final opt in AdhanSoundOption.values) ...[
+                  const Divider(),
+                  _AdhanSoundTile(
+                    option: opt,
+                    selected: settings.fajrAdhanSound == opt,
+                    isPreviewing: _previewingSound == opt,
+                    onSelect: () async {
+                      final failure = await prayerNotifier.setFajrAdhanSound(
+                        opt,
+                      );
+                      if (context.mounted) {
+                        _showResult(
+                          context,
+                          failure,
+                          okText: 'تم اعتماد صوت الفجر: ${opt.labelAr}',
+                        );
+                      }
+                    },
+                    onPreview: opt.isSilent
+                        ? null
+                        : () => unawaited(_togglePreview(opt)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const WirdSectionHeader(title: 'نوع التنبيه لكل صلاة'),
+          Card(
+            child: Column(
+              children: [
+                for (final prayer in const [
+                  PrayerType.fajr,
+                  PrayerType.dhuhr,
+                  PrayerType.asr,
+                  PrayerType.maghrib,
+                  PrayerType.isha,
+                ]) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(prayer.labelAr, style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: PrayerNotificationMode.values.map((mode) {
+                            return ChoiceChip(
+                              label: Text(mode.labelAr),
+                              selected: settings.modeFor(prayer) == mode,
+                              onSelected: (_) async {
+                                final failure = await prayerNotifier
+                                    .setPrayerNotificationMode(prayer, mode);
+                                if (context.mounted) {
+                                  _showResult(context, failure);
+                                }
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (prayer != PrayerType.isha) const Divider(),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: 22),
           const WirdSectionHeader(title: 'إشعارات الأذان والإقامة'),
           Card(
@@ -294,8 +403,8 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     'تفعيل تنبيهات مواقيت الصلاة',
                     style: theme.textTheme.titleSmall,
                   ),
-                  subtitle: const Text(
-                    'جدولة محلية لـ 7 أيام تعمل حتى لو أُغلق التطبيق أو أُعيد تشغيل الهاتف.',
+                  subtitle: Text(
+                    'جدولة محلية لـ ${WirdNumberFormatter.formatInt(7, useArabicDigits: prefs.useArabicDigits)} أيام تعمل حتى لو أُغلق التطبيق أو أُعيد تشغيل الهاتف.',
                   ),
                   value: settings.notificationsEnabled,
                   onChanged: (enabled) async {
@@ -307,6 +416,41 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                   },
                 ),
                 const Divider(),
+                SwitchListTile(
+                  title: Text(
+                    'إشعار العداد التنازلي الدائم للصلاة القادمة',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: const Text(
+                    'يعرض الوقت المتبقي باستمرار في شريط الإشعارات دون صوت أو إزعاج.',
+                  ),
+                  value: settings.ongoingCountdownEnabled,
+                  onChanged: (enabled) async {
+                    final failure = await prayerNotifier
+                        .setOngoingCountdownEnabled(enabled: enabled);
+                    if (context.mounted) {
+                      _showResult(context, failure);
+                    }
+                  },
+                ),
+                if (settings.ongoingCountdownEnabled) ...[
+                  const Divider(),
+                  SwitchListTile(
+                    title: Text(
+                      'إظهار التاريخ الهجري في الإشعار الدائم',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    value: settings.ongoingCountdownShowHijri,
+                    onChanged: (show) async {
+                      final failure = await prayerNotifier
+                          .setOngoingCountdownShowHijri(show: show);
+                      if (context.mounted) {
+                        _showResult(context, failure);
+                      }
+                    },
+                  ),
+                ],
+                const Divider(),
                 ListTile(
                   leading: Icon(
                     permStatus?.fullyReady == true
@@ -316,7 +460,9 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         ? theme.colorScheme.primary
                         : ext.goldAccent,
                   ),
-                  title: const Text('حالة الصلاحيات (Android 13+)'),
+                  title: Text(
+                    'حالة الصلاحيات (Android ${WirdNumberFormatter.formatInt(13, useArabicDigits: prefs.useArabicDigits)}+)',
+                  ),
                   subtitle: Text(
                     permStatus == null
                         ? 'جاري التحقق...'
@@ -346,8 +492,8 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     color: theme.colorScheme.primary,
                   ),
                   title: const Text('تشخيص وضمان عمل الأذان في الخلفية'),
-                  subtitle: const Text(
-                    'فحص البطارية والمنبهات الدقيقة، إرشادات هاتفك، واختبار 5 ثوانٍ.',
+                  subtitle: Text(
+                    'فحص البطارية والمنبهات الدقيقة، إرشادات هاتفك، واختبار ${WirdNumberFormatter.formatInt(5, useArabicDigits: prefs.useArabicDigits)} ثوانٍ.',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.adhanDiagnostics),
@@ -371,7 +517,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         ) {
                           final label = mins == 0
                               ? 'إيقاف'
-                              : '${ArabicNormalizer.formatNumber(mins, useArabicDigits: prefs.useArabicDigits)} د';
+                              : '${WirdNumberFormatter.formatInt(mins, useArabicDigits: prefs.useArabicDigits)} د';
                           return ChoiceChip(
                             label: Text(label),
                             selected: settings.preAdhanReminderMinutes == mins,
@@ -419,7 +565,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                           mins,
                         ) {
                           final label =
-                              'بعد ${ArabicNormalizer.formatNumber(mins, useArabicDigits: prefs.useArabicDigits)} د';
+                              'بعد ${WirdNumberFormatter.formatInt(mins, useArabicDigits: prefs.useArabicDigits)} د';
                           return ChoiceChip(
                             label: Text(label),
                             selected: settings.iqamahDelayMinutes == mins,
@@ -483,8 +629,8 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     'تذكير سورة الكهف يوم الجمعة',
                     style: theme.textTheme.titleSmall,
                   ),
-                  subtitle: const Text(
-                    'صباح الجمعة الساعة ٠٩:٠٠ — يفتح سورة الكهف مباشرة عند النقر.',
+                  subtitle: Text(
+                    'صباح الجمعة الساعة ${WirdNumberFormatter.formatClock(reminders.kahfReminderHour, reminders.kahfReminderMinute, useArabicDigits: prefs.useArabicDigits)} — يفتح سورة الكهف مباشرة عند النقر.',
                   ),
                   value: reminders.kahfFridayEnabled,
                   onChanged: (enabled) async {
@@ -496,6 +642,24 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     }
                   },
                 ),
+                if (reminders.kahfFridayEnabled)
+                  _ReminderTimeRow(
+                    label: 'وقت تذكير سورة الكهف',
+                    hour: reminders.kahfReminderHour,
+                    minute: reminders.kahfReminderMinute,
+                    useArabicDigits: prefs.useArabicDigits,
+                    onPicked: (time) async {
+                      final failure = await prayerNotifier.updateSmartReminders(
+                        reminders.copyWith(
+                          kahfReminderHour: time.hour,
+                          kahfReminderMinute: time.minute,
+                        ),
+                      );
+                      if (context.mounted) {
+                        _showResult(context, failure);
+                      }
+                    },
+                  ),
                 const Divider(),
                 SwitchListTile(
                   title: Text(
@@ -503,7 +667,9 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     style: theme.textTheme.titleSmall,
                   ),
                   subtitle: Text(
-                    'بعد صلاة الفجر بـ ${ArabicNormalizer.formatNumber(reminders.morningAdhkarDelayMinutes, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
+                    reminders.useFixedMorningTime
+                        ? 'يومياً الساعة ${WirdNumberFormatter.formatClock(reminders.morningAdhkarHour, reminders.morningAdhkarMinute, useArabicDigits: prefs.useArabicDigits)}.'
+                        : 'بعد صلاة الفجر بـ ${WirdNumberFormatter.formatInt(reminders.morningAdhkarDelayMinutes, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
                   ),
                   value: reminders.morningAdhkarEnabled,
                   onChanged: (enabled) async {
@@ -515,19 +681,67 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     }
                   },
                 ),
-                if (reminders.morningAdhkarEnabled)
-                  _DelayChipsRow(
-                    selectedMinutes: reminders.morningAdhkarDelayMinutes,
-                    useArabicDigits: prefs.useArabicDigits,
-                    onSelect: (mins) async {
-                      final failure = await prayerNotifier.updateSmartReminders(
-                        reminders.copyWith(morningAdhkarDelayMinutes: mins),
-                      );
-                      if (context.mounted) {
-                        _showResult(context, failure);
-                      }
-                    },
+                if (reminders.morningAdhkarEnabled) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('بعد الفجر')),
+                          ButtonSegment(value: true, label: Text('وقت ثابت')),
+                        ],
+                        selected: {reminders.useFixedMorningTime},
+                        onSelectionChanged: (sel) async {
+                          final failure = await prayerNotifier
+                              .updateSmartReminders(
+                                reminders.copyWith(
+                                  useFixedMorningTime: sel.first,
+                                ),
+                              );
+                          if (context.mounted) {
+                            _showResult(context, failure);
+                          }
+                        },
+                      ),
+                    ),
                   ),
+                  if (reminders.useFixedMorningTime)
+                    _ReminderTimeRow(
+                      label: 'وقت أذكار الصباح',
+                      hour: reminders.morningAdhkarHour,
+                      minute: reminders.morningAdhkarMinute,
+                      useArabicDigits: prefs.useArabicDigits,
+                      onPicked: (time) async {
+                        final failure = await prayerNotifier
+                            .updateSmartReminders(
+                              reminders.copyWith(
+                                morningAdhkarHour: time.hour,
+                                morningAdhkarMinute: time.minute,
+                              ),
+                            );
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                    )
+                  else
+                    _DelayChipsRow(
+                      selectedMinutes: reminders.morningAdhkarDelayMinutes,
+                      useArabicDigits: prefs.useArabicDigits,
+                      onSelect: (mins) async {
+                        final failure = await prayerNotifier
+                            .updateSmartReminders(
+                              reminders.copyWith(
+                                morningAdhkarDelayMinutes: mins,
+                              ),
+                            );
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                    ),
+                ],
                 const Divider(),
                 SwitchListTile(
                   title: Text(
@@ -535,7 +749,9 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     style: theme.textTheme.titleSmall,
                   ),
                   subtitle: Text(
-                    'بعد صلاة العصر بـ ${ArabicNormalizer.formatNumber(reminders.eveningAdhkarDelayMinutes, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
+                    reminders.useFixedEveningTime
+                        ? 'يومياً الساعة ${WirdNumberFormatter.formatClock(reminders.eveningAdhkarHour, reminders.eveningAdhkarMinute, useArabicDigits: prefs.useArabicDigits)}.'
+                        : 'بعد صلاة العصر بـ ${WirdNumberFormatter.formatInt(reminders.eveningAdhkarDelayMinutes, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
                   ),
                   value: reminders.eveningAdhkarEnabled,
                   onChanged: (enabled) async {
@@ -547,13 +763,98 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     }
                   },
                 ),
-                if (reminders.eveningAdhkarEnabled)
-                  _DelayChipsRow(
-                    selectedMinutes: reminders.eveningAdhkarDelayMinutes,
+                if (reminders.eveningAdhkarEnabled) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('بعد العصر')),
+                          ButtonSegment(value: true, label: Text('وقت ثابت')),
+                        ],
+                        selected: {reminders.useFixedEveningTime},
+                        onSelectionChanged: (sel) async {
+                          final failure = await prayerNotifier
+                              .updateSmartReminders(
+                                reminders.copyWith(
+                                  useFixedEveningTime: sel.first,
+                                ),
+                              );
+                          if (context.mounted) {
+                            _showResult(context, failure);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  if (reminders.useFixedEveningTime)
+                    _ReminderTimeRow(
+                      label: 'وقت أذكار المساء',
+                      hour: reminders.eveningAdhkarHour,
+                      minute: reminders.eveningAdhkarMinute,
+                      useArabicDigits: prefs.useArabicDigits,
+                      onPicked: (time) async {
+                        final failure = await prayerNotifier
+                            .updateSmartReminders(
+                              reminders.copyWith(
+                                eveningAdhkarHour: time.hour,
+                                eveningAdhkarMinute: time.minute,
+                              ),
+                            );
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                    )
+                  else
+                    _DelayChipsRow(
+                      selectedMinutes: reminders.eveningAdhkarDelayMinutes,
+                      useArabicDigits: prefs.useArabicDigits,
+                      onSelect: (mins) async {
+                        final failure = await prayerNotifier
+                            .updateSmartReminders(
+                              reminders.copyWith(
+                                eveningAdhkarDelayMinutes: mins,
+                              ),
+                            );
+                        if (context.mounted) {
+                          _showResult(context, failure);
+                        }
+                      },
+                    ),
+                ],
+                const Divider(),
+                SwitchListTile(
+                  title: Text(
+                    'تذكير أذكار النوم وسورة الملك',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    'يومياً الساعة ${WirdNumberFormatter.formatClock(reminders.sleepAdhkarHour, reminders.sleepAdhkarMinute, useArabicDigits: prefs.useArabicDigits)}.',
+                  ),
+                  value: reminders.sleepAdhkarEnabled,
+                  onChanged: (enabled) async {
+                    final failure = await prayerNotifier.updateSmartReminders(
+                      reminders.copyWith(sleepAdhkarEnabled: enabled),
+                    );
+                    if (context.mounted) {
+                      _showResult(context, failure);
+                    }
+                  },
+                ),
+                if (reminders.sleepAdhkarEnabled)
+                  _ReminderTimeRow(
+                    label: 'وقت تذكير أذكار النوم',
+                    hour: reminders.sleepAdhkarHour,
+                    minute: reminders.sleepAdhkarMinute,
                     useArabicDigits: prefs.useArabicDigits,
-                    onSelect: (mins) async {
+                    onPicked: (time) async {
                       final failure = await prayerNotifier.updateSmartReminders(
-                        reminders.copyWith(eveningAdhkarDelayMinutes: mins),
+                        reminders.copyWith(
+                          sleepAdhkarHour: time.hour,
+                          sleepAdhkarMinute: time.minute,
+                        ),
                       );
                       if (context.mounted) {
                         _showResult(context, failure);
@@ -567,7 +868,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                     style: theme.textTheme.titleSmall,
                   ),
                   subtitle: Text(
-                    'مساء ١٢ و١٣ و١٤ هجرياً • مع إزاحة الهجري: $hijriOffsetLabel',
+                    'مساء ${WirdNumberFormatter.formatInt(12, useArabicDigits: prefs.useArabicDigits)} و${WirdNumberFormatter.formatInt(13, useArabicDigits: prefs.useArabicDigits)} و${WirdNumberFormatter.formatInt(14, useArabicDigits: prefs.useArabicDigits)} هجرياً • مع إزاحة الهجري: $hijriOffsetLabel',
                   ),
                   value: reminders.whiteDaysEnabled,
                   onChanged: (enabled) async {
@@ -619,43 +920,24 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                 ),
                 if (reminders.whiteDaysEnabled ||
                     reminders.mondayThursdayEnabled ||
-                    reminders.annualSunnahFastingEnabled) ...[
-                  ListTile(
-                    leading: Icon(
-                      Icons.schedule_rounded,
-                      color: theme.colorScheme.primary,
-                    ),
-                    title: const Text('وقت تذكير الصيام المسائي'),
-                    subtitle: Text(
-                      ArabicNormalizer.toArabicDigits(
-                        '${reminders.fastingReminderHour.toString().padLeft(2, '0')}:${reminders.fastingReminderMinute.toString().padLeft(2, '0')}',
-                      ),
-                    ),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        final picked = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay(
-                            hour: reminders.fastingReminderHour,
-                            minute: reminders.fastingReminderMinute,
-                          ),
-                        );
-                        if (picked == null || !context.mounted) return;
-                        final failure = await prayerNotifier
-                            .updateSmartReminders(
-                              reminders.copyWith(
-                                fastingReminderHour: picked.hour,
-                                fastingReminderMinute: picked.minute,
-                              ),
-                            );
-                        if (context.mounted) {
-                          _showResult(context, failure);
-                        }
-                      },
-                      child: const Text('تغيير'),
-                    ),
+                    reminders.annualSunnahFastingEnabled)
+                  _ReminderTimeRow(
+                    label: 'وقت تذكير الصيام المسائي',
+                    hour: reminders.fastingReminderHour,
+                    minute: reminders.fastingReminderMinute,
+                    useArabicDigits: prefs.useArabicDigits,
+                    onPicked: (time) async {
+                      final failure = await prayerNotifier.updateSmartReminders(
+                        reminders.copyWith(
+                          fastingReminderHour: time.hour,
+                          fastingReminderMinute: time.minute,
+                        ),
+                      );
+                      if (context.mounted) {
+                        _showResult(context, failure);
+                      }
+                    },
                   ),
-                ],
                 const Divider(),
                 SwitchListTile(
                   title: Text(
@@ -665,7 +947,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                   subtitle: Text(
                     reminders.witrQiyamMinutesBeforeFajr == 0
                         ? 'عند بداية ثلث الليل الأخير تماماً.'
-                        : 'قبل الفجر بـ ${ArabicNormalizer.formatNumber(reminders.witrQiyamMinutesBeforeFajr, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
+                        : 'قبل الفجر بـ ${WirdNumberFormatter.formatInt(reminders.witrQiyamMinutesBeforeFajr, useArabicDigits: prefs.useArabicDigits)} دقيقة.',
                   ),
                   value: reminders.witrQiyamEnabled,
                   onChanged: (enabled) async {
@@ -690,7 +972,7 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         ) {
                           final label = mins == 0
                               ? 'بداية الثلث الأخير'
-                              : 'قبل الفجر ${ArabicNormalizer.formatNumber(mins, useArabicDigits: prefs.useArabicDigits)} د';
+                              : 'قبل الفجر ${WirdNumberFormatter.formatInt(mins, useArabicDigits: prefs.useArabicDigits)} د';
                           return ChoiceChip(
                             label: Text(label),
                             selected:
@@ -829,6 +1111,50 @@ class _AdhanSoundTile extends StatelessWidget {
   }
 }
 
+class _ReminderTimeRow extends StatelessWidget {
+  const _ReminderTimeRow({
+    required this.label,
+    required this.hour,
+    required this.minute,
+    required this.useArabicDigits,
+    required this.onPicked,
+  });
+
+  final String label;
+  final int hour;
+  final int minute;
+  final bool useArabicDigits;
+  final ValueChanged<TimeOfDay> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      leading: Icon(Icons.schedule_rounded, color: theme.colorScheme.primary),
+      title: Text(label),
+      subtitle: Text(
+        WirdNumberFormatter.formatClock(
+          hour,
+          minute,
+          useArabicDigits: useArabicDigits,
+        ),
+      ),
+      trailing: TextButton(
+        onPressed: () async {
+          final picked = await showTimePicker(
+            context: context,
+            initialTime: TimeOfDay(hour: hour, minute: minute),
+          );
+          if (picked != null && context.mounted) {
+            onPicked(picked);
+          }
+        },
+        child: const Text('تغيير'),
+      ),
+    );
+  }
+}
+
 class _DelayChipsRow extends StatelessWidget {
   const _DelayChipsRow({
     required this.selectedMinutes,
@@ -851,7 +1177,7 @@ class _DelayChipsRow extends StatelessWidget {
           runSpacing: 6,
           children: SmartRemindersSettings.supportedAdhkarDelays.map((mins) {
             final label =
-                '${ArabicNormalizer.formatNumber(mins, useArabicDigits: useArabicDigits)} د';
+                '${WirdNumberFormatter.formatInt(mins, useArabicDigits: useArabicDigits)} د';
             return ChoiceChip(
               label: Text(label),
               selected: selectedMinutes == mins,
@@ -881,8 +1207,8 @@ class _OffsetStepperRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final label = minutes == 0
-        ? ArabicNormalizer.formatNumber(0, useArabicDigits: useArabicDigits)
-        : '${minutes > 0 ? '+' : ''}${ArabicNormalizer.formatNumber(minutes, useArabicDigits: useArabicDigits)}';
+        ? WirdNumberFormatter.formatInt(0, useArabicDigits: useArabicDigits)
+        : '${minutes > 0 ? '+' : ''}${WirdNumberFormatter.formatInt(minutes, useArabicDigits: useArabicDigits)}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(

@@ -192,6 +192,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                             val json = JSONObject(map).toString()
                             FloatingAdhkarManager.saveConfig(applicationContext, json)
                             FloatingAdhkarManager.scheduleNextIfEnabled(applicationContext)
+                            FloatingAdhkarManager.syncQuickSettingsTile(applicationContext)
                         }
                         result.success(true)
                     } catch (e: Exception) {
@@ -204,12 +205,16 @@ class MainActivity : AudioServiceFragmentActivity() {
                         @Suppress("UNCHECKED_CAST")
                         val map = call.arguments as? Map<String, Any?>
                         val json = map?.let { JSONObject(it).toString() }
-                        val shown = FloatingAdhkarManager.showOverlay(
-                            context = applicationContext,
-                            isPreview = true,
-                            overrideConfigJson = json,
-                        )
-                        result.success(shown)
+                        if (!FloatingAdhkarManager.hasOverlayPermission(applicationContext)) {
+                            result.success(false)
+                        } else {
+                            FloatingAdhkarService.startShow(
+                                context = applicationContext,
+                                isPreview = true,
+                                overrideConfigJson = json,
+                            )
+                            result.success(true)
+                        }
                     } catch (e: Exception) {
                         result.error("floating_adhkar_preview_failed", e.message, null)
                     }

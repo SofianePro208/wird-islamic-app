@@ -24,6 +24,7 @@ import '../../tadabbur/presentation/tadabbur_editor_sheet.dart';
 import '../../tadabbur/presentation/tadabbur_providers.dart';
 import '../domain/audio_entities.dart';
 import '../domain/quran_entities.dart';
+import '../domain/quran_navigation_helper.dart';
 import '../domain/quran_study_entities.dart';
 import 'ayah_quick_action_bar.dart';
 import 'mushaf_index_view.dart';
@@ -84,7 +85,10 @@ class _MushafReaderScreenState extends ConsumerState<MushafReaderScreen>
     _prefsNotifier = ref.read(userPreferencesProvider.notifier);
     _platformBridge = ref.read(wirdPlatformBridgeProvider);
     _memorizationMode = widget.startInHifzMode;
-    _currentPage = widget.initialPage.clamp(1, QuranConstants.totalPages);
+    _currentPage = QuranNavigationHelper.resolvePage(
+      page: widget.initialPage > 1 ? widget.initialPage : null,
+      surahId: widget.highlightSurahId,
+    );
     _highlightSurah = widget.highlightSurahId;
     _highlightAyah = widget.highlightAyahNumber;
     _lastCachedSurah = widget.highlightSurahId ?? 1;

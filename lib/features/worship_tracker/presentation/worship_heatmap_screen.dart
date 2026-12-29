@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../privacy_lock/domain/privacy_lock_entities.dart';
 import '../../privacy_lock/presentation/privacy_gate.dart';
@@ -73,7 +73,11 @@ class _WorshipHeatmapScreenState extends ConsumerState<WorshipHeatmapScreen> {
         ArabicNormalizer.formatNumber(v, useArabicDigits: useArabicDigits);
 
     final periodTitle = _range == _HeatmapRange.monthly
-        ? DateFormat('MMMM yyyy', 'ar').format(_cursor)
+        ? WirdNumberFormatter.formatDate(
+            _cursor,
+            'MMMM yyyy',
+            useArabicDigits: useArabicDigits,
+          )
         : fmt(_cursor.year);
 
     final days = _range == _HeatmapRange.monthly
@@ -225,7 +229,11 @@ class _WorshipHeatmapScreenState extends ConsumerState<WorshipHeatmapScreen> {
             ),
             if (_selectedDay != null) ...[
               const SizedBox(height: 14),
-              _DayDetailCard(day: _selectedDay!, fmt: fmt),
+              _DayDetailCard(
+                day: _selectedDay!,
+                fmt: fmt,
+                useArabicDigits: useArabicDigits,
+              ),
             ],
             const SizedBox(height: 14),
             const WirdSectionHeader(title: 'مؤشر الكثافة اليومي'),
@@ -413,15 +421,24 @@ class _YearlyHeatmapGrid extends StatelessWidget {
 }
 
 class _DayDetailCard extends StatelessWidget {
-  const _DayDetailCard({required this.day, required this.fmt});
+  const _DayDetailCard({
+    required this.day,
+    required this.fmt,
+    required this.useArabicDigits,
+  });
 
   final WorshipHeatmapDay day;
   final String Function(int value) fmt;
+  final bool useArabicDigits;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dateText = DateFormat('EEEE d MMMM yyyy', 'ar').format(day.date);
+    final dateText = WirdNumberFormatter.formatDate(
+      day.date,
+      'EEEE d MMMM yyyy',
+      useArabicDigits: useArabicDigits,
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),

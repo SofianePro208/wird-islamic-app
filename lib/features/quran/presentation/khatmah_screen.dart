@@ -360,10 +360,10 @@ class _CreateKhatmahViewState extends ConsumerState<_CreateKhatmahView> {
                         runSpacing: 8,
                         children:
                             const [
-                              (4, '٤ صفحات'),
-                              (10, 'نصف جزء (١٠ ص)'),
-                              (20, 'جزء يومياً (٢٠ ص)'),
-                              (40, 'جزءان (٤٠ ص)'),
+                              (4, '4 صفحات'),
+                              (10, 'نصف جزء (10 ص)'),
+                              (20, 'جزء يومياً (20 ص)'),
+                              (40, 'جزءان (40 ص)'),
                             ].map((item) {
                               return ChoiceChip(
                                 label: Text(item.$2),

@@ -28,15 +28,44 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
+    with WidgetsBindingObserver {
   final PageController _pageController = PageController();
   int _pageIndex = 0;
   bool _finishing = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref.read(floatingAdhkarProvider.notifier).refreshPermission().then((
+          autoEnabled,
+        ) {
+          if (autoEnabled && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'تم تفعيل الأذكار العائمة تلقائياً وعرض معاينة فورية.',
+                ),
+              ),
+            );
+          }
+        }),
+      );
+    }
   }
 
   Future<void> _goToPage(int index) async {
@@ -508,13 +537,13 @@ class _NotificationsStep extends ConsumerWidget {
               onChanged: (enabled) async {
                 if (enabled && !floatingState.hasOverlayPermission) {
                   await ref
-                      .read(wirdPlatformBridgeProvider)
-                      .requestOverlayPermission();
+                      .read(floatingAdhkarProvider.notifier)
+                      .requestEnableAfterPermission();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'فعّل إذن الظهور فوق التطبيقات ثم أعد تشغيل الخيار عند العودة.',
+                          'فعّل إذن الظهور فوق التطبيقات وستعمل الأذكار العائمة تلقائياً فور عودتك.',
                         ),
                       ),
                     );

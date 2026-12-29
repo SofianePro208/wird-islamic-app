@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_router.dart';
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/islamic_pattern_painter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../domain/hijri_calendar_service.dart';
@@ -96,13 +96,11 @@ class _HijriCalendarViewState extends ConsumerState<HijriCalendarView> {
 
     String fmt(int n) =>
         ArabicNormalizer.formatNumber(n, useArabicDigits: useArabicDigits);
-    final rawGregToday = DateFormat(
+    final gregToday = WirdNumberFormatter.formatDate(
+      todayHijri.gregorianDate,
       'EEEE d MMMM yyyy',
-      'ar',
-    ).format(todayHijri.gregorianDate);
-    final gregToday = useArabicDigits
-        ? ArabicNormalizer.toArabicDigits(rawGregToday)
-        : rawGregToday;
+      useArabicDigits: useArabicDigits,
+    );
     final offsetText = offset == 0
         ? 'بدون تعديل'
         : '${offset > 0 ? '+' : ''}${fmt(offset)} يوم';
@@ -226,20 +224,35 @@ class _HijriCalendarViewState extends ConsumerState<HijriCalendarView> {
                 ),
                 const SizedBox(height: 6),
                 Row(
-                  children: HijriCalendarService.weekdayLabelsAr
-                      .map(
-                        (label) => Expanded(
-                          child: Text(
-                            label,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w700,
+                  children: [
+                    for (
+                      var i = 0;
+                      i < HijriCalendarService.weekdayLabelsAr.length;
+                      i++
+                    )
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 1),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              HijriCalendarService.weekdayLabelsAr[i],
+                              maxLines: 1,
+                              softWrap: false,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: i == 6
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontWeight: i == 6
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
-                      )
-                      .toList(),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 GridView.builder(
@@ -335,7 +348,7 @@ class _HijriCalendarViewState extends ConsumerState<HijriCalendarView> {
                           children: [
                             Text(
                               '${fmt(selectedCell.hijriDay)} ${grid.monthNameAr} ${fmt(selectedCell.hijriYear)} هـ'
-                              ' • ${useArabicDigits ? ArabicNormalizer.toArabicDigits(DateFormat('d MMMM yyyy', 'ar').format(selectedCell.gregorianDate)) : DateFormat('d MMMM yyyy', 'ar').format(selectedCell.gregorianDate)}',
+                              ' • ${WirdNumberFormatter.formatDate(selectedCell.gregorianDate, 'd MMMM yyyy', useArabicDigits: useArabicDigits)}',
                               style: theme.textTheme.titleSmall,
                             ),
                             if (selectedCell.event != null) ...[
@@ -391,10 +404,11 @@ class _UpcomingEventTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = context.wirdColors;
-    final rawGreg = DateFormat('d MMMM yyyy', 'ar').format(event.gregorianDate);
-    final gregLabel = useArabicDigits
-        ? ArabicNormalizer.toArabicDigits(rawGreg)
-        : rawGreg;
+    final gregLabel = WirdNumberFormatter.formatDate(
+      event.gregorianDate,
+      'd MMMM yyyy',
+      useArabicDigits: useArabicDigits,
+    );
     final daysStr = ArabicNormalizer.formatNumber(
       event.daysRemaining,
       useArabicDigits: useArabicDigits,

@@ -142,7 +142,7 @@ class _AsmaScreenState extends ConsumerState<AsmaScreen> {
                             : 'لا توجد نتائج مطابقة',
                         subtitle: _mode == AsmaFilterMode.favorites
                             ? 'افتح أي اسم واضغط على أيقونة الحفظ لإضافته.'
-                            : 'جرّب كلمة بحث أخرى أو رقماً من ١ إلى ٩٩.',
+                            : 'جرّب كلمة بحث أخرى أو رقماً من 1 إلى 99.',
                       )
                     : _gridMode
                     ? GridView.builder(

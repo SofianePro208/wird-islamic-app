@@ -276,6 +276,8 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
                   ),
                   child: _PreviewWidgetContent(
                     tab: _previewTab,
+                    config: _draft,
+                    useArabicDigits: useArabicDigits,
                     textColor: textColor,
                     subTextColor: subTextColor,
                     accentColor: accentColor,
@@ -468,6 +470,71 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
             ),
           ),
           const SizedBox(height: 18),
+          const WirdSectionHeader(title: 'حجم الخط والعناصر الاختيارية'),
+          Card(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('حجم خط الويدجت', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<WidgetFontSize>(
+                          segments: [
+                            for (final size in WidgetFontSize.values)
+                              ButtonSegment<WidgetFontSize>(
+                                value: size,
+                                label: Text(size.labelAr),
+                              ),
+                          ],
+                          selected: {_draft.fontSize},
+                          onSelectionChanged: (sel) => setState(
+                            () => _draft = _draft.copyWith(fontSize: sel.first),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  title: const Text('إظهار التاريخ الهجري'),
+                  value: _draft.showHijriDate,
+                  onChanged: (v) => setState(
+                    () => _draft = _draft.copyWith(showHijriDate: v),
+                  ),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  title: const Text('إظهار اسم المدينة'),
+                  value: _draft.showCityName,
+                  onChanged: (v) =>
+                      setState(() => _draft = _draft.copyWith(showCityName: v)),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  title: const Text('إظهار العد التنازلي'),
+                  value: _draft.showCountdown,
+                  onChanged: (v) => setState(
+                    () => _draft = _draft.copyWith(showCountdown: v),
+                  ),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  title: const Text('إظهار الذكر اليومي'),
+                  value: _draft.showDailyDhikr,
+                  onChanged: (v) => setState(
+                    () => _draft = _draft.copyWith(showDailyDhikr: v),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -503,19 +570,28 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
 class _PreviewWidgetContent extends StatelessWidget {
   const _PreviewWidgetContent({
     required this.tab,
+    required this.config,
+    required this.useArabicDigits,
     required this.textColor,
     required this.subTextColor,
     required this.accentColor,
   });
 
   final int tab;
+  final WidgetStyleConfig config;
+  final bool useArabicDigits;
   final Color textColor;
   final Color subTextColor;
   final Color accentColor;
 
+  String _fmt(String s) => useArabicDigits
+      ? ArabicNormalizer.toArabicDigits(s)
+      : ArabicNormalizer.toWesternDigits(s);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = config.fontSize.scale;
     return switch (tab) {
       0 => Row(
         children: [
@@ -523,38 +599,52 @@ class _PreviewWidgetContent extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'الجزائر العاصمة',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: subTextColor,
+                if (config.showCityName)
+                  Text(
+                    'الجزائر العاصمة',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: subTextColor,
+                      fontSize: 12 * scale,
+                    ),
                   ),
-                ),
                 Text(
                   'المغرب',
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: textColor,
                     fontWeight: FontWeight.w700,
+                    fontSize: 16 * scale,
                   ),
                 ),
+                if (config.showHijriDate)
+                  Text(
+                    _fmt('18 رجب 1448 هـ'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: subTextColor,
+                      fontSize: 10.5 * scale,
+                    ),
+                  ),
               ],
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '01:24:15',
-                textDirection: TextDirection.ltr,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: accentColor,
-                  fontWeight: FontWeight.w700,
+              if (config.showCountdown)
+                Text(
+                  _fmt('01:24:15'),
+                  textDirection: TextDirection.ltr,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: accentColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16 * scale,
+                  ),
                 ),
-              ),
               Text(
-                '18:12',
+                _fmt('18:12'),
                 textDirection: TextDirection.ltr,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: subTextColor,
+                  fontSize: 11 * scale,
                 ),
               ),
             ],
@@ -565,10 +655,11 @@ class _PreviewWidgetContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'آية اليوم • الشرح: 5',
+            _fmt('آية اليوم • الشرح: 5'),
             style: theme.textTheme.labelSmall?.copyWith(
               color: accentColor,
               fontWeight: FontWeight.w700,
+              fontSize: 11 * scale,
             ),
           ),
           const SizedBox(height: 4),
@@ -576,7 +667,7 @@ class _PreviewWidgetContent extends StatelessWidget {
             '﴿ فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ﴾',
             style: TextStyle(
               fontFamily: AppConstants.quranFontFamily,
-              fontSize: 19,
+              fontSize: 19 * scale,
               color: textColor,
               height: 1.8,
             ),
@@ -590,21 +681,33 @@ class _PreviewWidgetContent extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'أذكار متجددة • تسبيح',
+                  config.showDailyDhikr ? 'أذكار متجددة • تسبيح' : 'الأذكار',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: accentColor,
                     fontWeight: FontWeight.w700,
+                    fontSize: 11 * scale,
                   ),
                 ),
               ),
               Icon(Icons.refresh_rounded, color: accentColor, size: 18),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
-            style: theme.textTheme.titleSmall?.copyWith(color: textColor),
-          ),
+          if (config.showDailyDhikr) ...[
+            const SizedBox(height: 4),
+            Text(
+              'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: textColor,
+                fontSize: 14 * scale,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 4),
+            Text(
+              'تم إخفاء نص الذكر اليومي',
+              style: theme.textTheme.bodySmall?.copyWith(color: subTextColor),
+            ),
+          ],
         ],
       ),
       _ => Column(
@@ -618,12 +721,16 @@ class _PreviewWidgetContent extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: accentColor,
                     fontWeight: FontWeight.w700,
+                    fontSize: 11 * scale,
                   ),
                 ),
               ),
               Text(
-                '42%',
-                style: theme.textTheme.titleSmall?.copyWith(color: accentColor),
+                _fmt('42%'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: accentColor,
+                  fontSize: 14 * scale,
+                ),
               ),
             ],
           ),
@@ -639,8 +746,11 @@ class _PreviewWidgetContent extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'ورد اليوم: ص 253 - 272',
-            style: theme.textTheme.bodySmall?.copyWith(color: textColor),
+            _fmt('ورد اليوم: ص 253 - 272'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: textColor,
+              fontSize: 12 * scale,
+            ),
           ),
         ],
       ),

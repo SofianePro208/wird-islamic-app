@@ -44,7 +44,7 @@ abstract final class TravelerModeGuide {
     }
     return switch (prayer) {
       PrayerType.fajr => 'ركعتان (لا قصر)',
-      PrayerType.maghrib => '٣ ركعات (لا قصر)',
+      PrayerType.maghrib => '3 ركعات (لا قصر)',
       PrayerType.sunrise => '',
       _ => '',
     };

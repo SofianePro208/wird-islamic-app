@@ -30,6 +30,7 @@ import '../../features/prayer_times/presentation/prayer_times_screen.dart';
 import '../../features/privacy_lock/presentation/privacy_lock_settings_screen.dart';
 import '../../features/qada/presentation/qada_screen.dart';
 import '../../features/qibla/presentation/qibla_screen.dart';
+import '../../features/quran/domain/quran_navigation_helper.dart';
 import '../../features/quran/presentation/ayah_share_card_screen.dart';
 import '../../features/quran/presentation/khatmah_screen.dart';
 import '../../features/quran/presentation/mushaf_reader_screen.dart';
@@ -138,16 +139,18 @@ GoRouter createAppRouter() {
                     name: 'quranRead',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) {
-                      final page =
-                          int.tryParse(
-                            state.uri.queryParameters['page'] ?? '',
-                          ) ??
-                          1;
+                      final parsedPage = int.tryParse(
+                        state.uri.queryParameters['page'] ?? '',
+                      );
                       final surah = int.tryParse(
                         state.uri.queryParameters['surah'] ?? '',
                       );
                       final ayah = int.tryParse(
                         state.uri.queryParameters['ayah'] ?? '',
+                      );
+                      final page = QuranNavigationHelper.resolvePage(
+                        page: parsedPage,
+                        surahId: surah,
                       );
                       final flash = state.uri.queryParameters['flash'] == '1';
                       final startHifz =
@@ -170,17 +173,19 @@ GoRouter createAppRouter() {
                     name: 'quranScanned',
                     parentNavigatorKey: _rootNavigatorKey,
                     builder: (context, state) {
-                      final page =
-                          int.tryParse(
-                            state.uri.queryParameters['page'] ?? '',
-                          ) ??
-                          1;
+                      final parsedPage = int.tryParse(
+                        state.uri.queryParameters['page'] ?? '',
+                      );
                       final editionId = state.uri.queryParameters['edition'];
                       final surah = int.tryParse(
                         state.uri.queryParameters['surah'] ?? '',
                       );
                       final ayah = int.tryParse(
                         state.uri.queryParameters['ayah'] ?? '',
+                      );
+                      final page = QuranNavigationHelper.resolvePage(
+                        page: parsedPage,
+                        surahId: surah,
                       );
                       return ScannedMushafReaderScreen(
                         initialPage: page,

@@ -4,6 +4,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/errors/failures.dart';
 import '../../../core/errors/result.dart';
+import '../../../core/utils/wird_number_formatter.dart';
+import '../../hijri_calendar/domain/hijri_calendar_service.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import '../domain/prayer_repositories.dart';
@@ -38,6 +40,18 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
   static const String silentChannelDesc =
       'إشعارات صامتة لمواقيت الصلاة والتذكير قبل الأذان';
 
+  static const String vibrateChannelId = 'wird_adhan_ch_vibrate_v3';
+  static const String vibrateChannelName = 'تنبيهات الصلاة — اهتزاز فقط';
+  static const String vibrateChannelDesc =
+      'تنبيهات بالاهتزاز فقط دون صوت عند دخول وقت الصلاة';
+
+  static const String ongoingCountdownChannelId = 'wird_ongoing_countdown_v1';
+  static const String ongoingCountdownChannelName =
+      'العداد الدائم للصلاة القادمة';
+  static const String ongoingCountdownChannelDesc =
+      'إشعار دائم منخفض الأولوية يعرض الوقت المتبقي للصلاة القادمة دون إزعاج';
+  static const int ongoingCountdownNotificationId = 8990;
+
   static const String iqamahChannelId = 'wird_iqamah_channel_v2';
   static const String iqamahChannelName = 'تنبيه الإقامة';
   static const String iqamahChannelDesc = 'تذكير هادئ بدخول وقت إقامة الصلاة';
@@ -45,7 +59,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
   static const String smartRemindersChannelId = 'wird_smart_reminders_v2';
   static const String smartRemindersChannelName = 'التذكيرات الدينية الذكية';
   static const String smartRemindersChannelDesc =
-      'تذكير سورة الكهف، أذكار الصباح والمساء، وصيام الإثنين والخميس والأيام البيض';
+      'تذكير سورة الكهف، أذكار الصباح والمساء والنوم، وصيام الإثنين والخميس والأيام البيض';
 
   static const String _calmSoundResource = 'adhan_calm_tone';
   static const int _testNotificationId = 9900;
@@ -139,6 +153,28 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     for (final option in AdhanSoundOption.values) {
       await android.createNotificationChannel(buildAdhanChannel(option));
     }
+
+    await android.createNotificationChannel(
+      const AndroidNotificationChannel(
+        vibrateChannelId,
+        vibrateChannelName,
+        description: vibrateChannelDesc,
+        importance: Importance.high,
+        playSound: false,
+      ),
+    );
+
+    await android.createNotificationChannel(
+      const AndroidNotificationChannel(
+        ongoingCountdownChannelId,
+        ongoingCountdownChannelName,
+        description: ongoingCountdownChannelDesc,
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+        showBadge: false,
+      ),
+    );
 
     await android.createNotificationChannel(
       const AndroidNotificationChannel(
@@ -321,6 +357,8 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
             final prayerTime = day.timeOf(prayer);
             final tzTime = tz.TZDateTime.from(prayerTime.toUtc(), tz.local);
 
+            final effectiveSound = settings.soundFor(prayer, mode);
+
             if (tzTime.toUtc().isAfter(nowUtc)) {
               final formatted = PrayerCalculator.formatTime24(
                 prayerTime,
@@ -336,7 +374,7 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
                 scheduledDate: tzTime,
                 notificationDetails: detailsForMode(
                   mode,
-                  sound: settings.adhanSound,
+                  sound: effectiveSound,
                 ),
                 androidScheduleMode: scheduleMode,
                 payload: 'prayer:${prayer.name}',
@@ -351,11 +389,15 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
               );
               if (reminderTime.toUtc().isAfter(nowUtc)) {
                 final reminderId = 1000 + dayIndex * 30 + prayer.index * 3 + 1;
+                final minsText = WirdNumberFormatter.formatInt(
+                  reminderMins,
+                  useArabicDigits: useArabicDigits,
+                );
                 await _plugin.zonedSchedule(
                   id: reminderId,
                   title: 'اقترب وقت صلاة ${prayer.labelAr}',
                   body:
-                      'تبقى $reminderMins دقائق على أذان ${prayer.labelAr} في ${day.location.cityNameAr}',
+                      'تبقى $minsText دقائق على أذان ${prayer.labelAr} في ${day.location.cityNameAr}',
                   scheduledDate: reminderTime,
                   notificationDetails: detailsForMode(
                     PrayerNotificationMode.silent,
@@ -374,11 +416,15 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
               );
               if (iqamahTime.toUtc().isAfter(nowUtc)) {
                 final iqamahId = 1000 + dayIndex * 30 + prayer.index * 3 + 2;
+                final iqamahMinsText = WirdNumberFormatter.formatInt(
+                  settings.iqamahDelayMinutes,
+                  useArabicDigits: useArabicDigits,
+                );
                 await _plugin.zonedSchedule(
                   id: iqamahId,
                   title: 'إقامة صلاة ${prayer.labelAr}',
                   body:
-                      'مضى ${settings.iqamahDelayMinutes} دقائق على أذان ${prayer.labelAr} — حان وقت الإقامة.',
+                      'مضى $iqamahMinsText دقائق على أذان ${prayer.labelAr} — حان وقت الإقامة.',
                   scheduledDate: iqamahTime,
                   notificationDetails: _iqamahDetails(),
                   androidScheduleMode: scheduleMode,
@@ -463,12 +509,39 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
     }
   }
 
-  /// Builds notification details targeting the sound option's own channel ID.
+  /// Builds notification details targeting the sound option's own channel ID
+  /// or the dedicated vibrate-only channel when [mode] is
+  /// [PrayerNotificationMode.silent].
   static NotificationDetails detailsForMode(
     PrayerNotificationMode mode, {
     required AdhanSoundOption sound,
   }) {
-    final playAudio = mode == PrayerNotificationMode.adhan && !sound.isSilent;
+    if (mode == PrayerNotificationMode.silent) {
+      return const NotificationDetails(
+        android: AndroidNotificationDetails(
+          vibrateChannelId,
+          vibrateChannelName,
+          channelDescription: vibrateChannelDesc,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.alarm,
+          playSound: false,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
+          visibility: NotificationVisibility.public,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: false,
+          presentBanner: true,
+        ),
+      );
+    }
+
+    final wantsAudio =
+        mode == PrayerNotificationMode.adhan ||
+        mode == PrayerNotificationMode.shortTakbir ||
+        mode == PrayerNotificationMode.calmTone;
+    final playAudio = wantsAudio && !sound.isSilent;
     final effectiveOption = playAudio ? sound : AdhanSoundOption.silent;
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -824,6 +897,83 @@ final class LocalAdhanNotificationService implements AdhanNotificationService {
         androidScheduleMode: scheduleMode,
         payload: qadaRoutePayload,
       );
+    }
+  }
+
+  /// Shows or cancels the persistent low-priority ongoing countdown
+  /// notification using Android's native chronometer (zero wakeups/sec).
+  @override
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {
+    try {
+      await initialize();
+      if (!settings.ongoingCountdownEnabled) {
+        await _plugin.cancel(id: ongoingCountdownNotificationId);
+        return;
+      }
+      final perms = await getPermissionStatus();
+      if (!perms.notificationsGranted) {
+        return;
+      }
+      final next = schedule.nextPrayer(now);
+      final targetMs = next.time.toUtc().millisecondsSinceEpoch;
+      final formattedTime = PrayerCalculator.formatTime24(
+        next.time,
+        useArabicDigits: useArabicDigits,
+      );
+      final title = 'الصلاة القادمة: ${next.type.labelAr} • $formattedTime';
+      final bodyParts = <String>[schedule.location.cityNameAr];
+      if (settings.ongoingCountdownShowHijri) {
+        final hijri = HijriCalendarService.toHijriWithOffset(
+          now,
+          offsetDays: hijriOffsetDays,
+        );
+        bodyParts.add(
+          HijriCalendarService.formatHijriDate(
+            hijri,
+            useArabicDigits: useArabicDigits,
+          ),
+        );
+      }
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          ongoingCountdownChannelId,
+          ongoingCountdownChannelName,
+          channelDescription: ongoingCountdownChannelDesc,
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          enableVibration: false,
+          silent: true,
+          ongoing: true,
+          autoCancel: false,
+          onlyAlertOnce: true,
+          usesChronometer: true,
+          chronometerCountDown: true,
+          when: targetMs,
+          visibility: NotificationVisibility.public,
+          category: AndroidNotificationCategory.status,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: false,
+          presentSound: false,
+          presentBadge: false,
+        ),
+      );
+      await _plugin.show(
+        id: ongoingCountdownNotificationId,
+        title: title,
+        body: bodyParts.join(' • '),
+        notificationDetails: details,
+        payload: 'prayer:${next.type.name}',
+      );
+    } on Object {
+      // Fail safely on unsupported platforms or missing permissions.
     }
   }
 }

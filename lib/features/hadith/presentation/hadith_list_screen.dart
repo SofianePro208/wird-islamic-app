@@ -121,7 +121,7 @@ class _HadithListScreenState extends ConsumerState<HadithListScreen> {
                             : 'لا توجد نتائج مطابقة',
                         subtitle: _favoritesOnly
                             ? 'اضغط على أيقونة الحفظ لإضافة الحديث إلى مفضلتك.'
-                            : 'جرّب البحث بكلمة أخرى أو برقم الحديث من ١ إلى ٤٢.',
+                            : 'جرّب البحث بكلمة أخرى أو برقم الحديث من 1 إلى 42.',
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),

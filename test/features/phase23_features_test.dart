@@ -113,6 +113,15 @@ final class _FakeNotifications implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override
@@ -143,8 +152,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Phase 23 — Version & Native Kotlin Compass', () {
-    test('appVersion is 3.5.0 and true_compass is removed', () {
-      expect(AppConstants.appVersion, '3.5.0');
+    test('appVersion is 3.6.0 and true_compass is removed', () {
+      expect(AppConstants.appVersion, '3.6.0');
       final pubspec = File('pubspec.yaml').readAsStringSync();
       expect(pubspec.contains('true_compass'), isFalse);
       final proguard = File('android/app/proguard-rules.pro')

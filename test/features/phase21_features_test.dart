@@ -88,6 +88,15 @@ final class _NoopNotifications implements AdhanNotificationService {
   }) async {}
 
   @override
+  Future<void> syncOngoingCountdownNotification({
+    required DailyPrayerSchedule schedule,
+    required PrayerSettings settings,
+    required DateTime now,
+    required int hijriOffsetDays,
+    required bool useArabicDigits,
+  }) async {}
+
+  @override
   void setNotificationTapHandler(void Function(String route) onRoute) {}
 
   @override
@@ -279,7 +288,7 @@ void main() {
         MushafEditionRegistry.byId('motakafi_susi').pageUrl(1),
         endsWith('001.webp'),
       );
-      expect(AppConstants.appVersion, '3.5.0');
+      expect(AppConstants.appVersion, '3.6.0');
     });
   });
 

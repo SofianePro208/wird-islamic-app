@@ -11,6 +11,7 @@ enum SmartReminderKind {
   fridayKahf,
   morningAdhkar,
   eveningAdhkar,
+  sleepAdhkar,
   whiteDays,
   mondayThursday,
   annualFasting,
@@ -46,12 +47,15 @@ abstract final class SmartRemindersPlanner {
       'route:/adhkar/category/1?title=%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D8%B5%D8%A8%D8%A7%D8%AD';
   static const String eveningAdhkarRoutePayload =
       'route:/adhkar/category/2?title=%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D8%A1';
+  static const String sleepAdhkarRoutePayload =
+      'route:/adhkar/category/4?title=%D8%A3%D8%B0%D9%83%D8%A7%D8%B1%20%D8%A7%D9%84%D9%86%D9%88%D9%85';
   static const String hijriCalendarRoutePayload = 'route:/hijri-calendar';
   static const String prayerTimesRoutePayload = 'route:/prayer-times';
 
   static const int _kahfBaseId = 3000;
   static const int _morningAdhkarBaseId = 3100;
   static const int _eveningAdhkarBaseId = 3200;
+  static const int _sleepAdhkarBaseId = 3250;
   static const int _monThuBaseId = 3300;
   static const int _whiteDaysBaseId = 3400;
   static const int _annualFastingBaseId = 3440;
@@ -105,10 +109,18 @@ abstract final class SmartRemindersPlanner {
 
   /// Annual season label when tomorrow [tomorrowHijri] is Tasu'a, Ashura,
   /// Arafah, or one of the Six Days of Shawwal.
-  static String? annualFastingTitleForHijriDay(int month, int day) {
-    if (month == 1 && day == 9) return 'تذكير صيام تاسوعاء (9 محرم)';
-    if (month == 1 && day == 10) return 'تذكير صيام عاشوراء (10 محرم)';
-    if (month == 12 && day == 9) return 'تذكير صيام يوم عرفة (9 ذو الحجة)';
+  static String? annualFastingTitleForHijriDay(
+    int month,
+    int day, {
+    bool useArabicDigits = false,
+  }) {
+    String fmt(int n) =>
+        ArabicNormalizer.formatNumber(n, useArabicDigits: useArabicDigits);
+    if (month == 1 && day == 9) return 'تذكير صيام تاسوعاء (${fmt(9)} محرم)';
+    if (month == 1 && day == 10) return 'تذكير صيام عاشوراء (${fmt(10)} محرم)';
+    if (month == 12 && day == 9) {
+      return 'تذكير صيام يوم عرفة (${fmt(9)} ذو الحجة)';
+    }
     if (month == 10 && day >= 2 && day <= 7) {
       return 'تذكير صيام ست من شوال';
     }
@@ -131,14 +143,15 @@ abstract final class SmartRemindersPlanner {
       final schedule = rollingSchedules[dayIndex];
       final date = schedule.date;
 
-      // 1. Friday Surah Al-Kahf reminder at 09:00 local location time.
+      // 1. Friday Surah Al-Kahf reminder at configured local time.
       if (reminders.kahfFridayEnabled && date.weekday == DateTime.friday) {
         final at = tz.TZDateTime(
           tzLocation,
           date.year,
           date.month,
           date.day,
-          9,
+          reminders.kahfReminderHour,
+          reminders.kahfReminderMinute,
         );
         if (at.toUtc().isAfter(nowUtc)) {
           planned.add(
@@ -154,15 +167,27 @@ abstract final class SmartRemindersPlanner {
         }
       }
 
-      // 2. Morning Adhkar after Fajr by configured delay.
+      // 2. Morning Adhkar (fixed time or after Fajr by configured delay).
       if (reminders.morningAdhkarEnabled) {
-        final fajrTz = tz.TZDateTime.from(
-          schedule.timeOf(PrayerType.fajr).toUtc(),
-          tzLocation,
-        );
-        final at = fajrTz.add(
-          Duration(minutes: reminders.morningAdhkarDelayMinutes),
-        );
+        final tz.TZDateTime at;
+        if (reminders.useFixedMorningTime) {
+          at = tz.TZDateTime(
+            tzLocation,
+            date.year,
+            date.month,
+            date.day,
+            reminders.morningAdhkarHour,
+            reminders.morningAdhkarMinute,
+          );
+        } else {
+          final fajrTz = tz.TZDateTime.from(
+            schedule.timeOf(PrayerType.fajr).toUtc(),
+            tzLocation,
+          );
+          at = fajrTz.add(
+            Duration(minutes: reminders.morningAdhkarDelayMinutes),
+          );
+        }
         if (at.toUtc().isAfter(nowUtc)) {
           planned.add(
             PlannedSmartReminder(
@@ -177,15 +202,27 @@ abstract final class SmartRemindersPlanner {
         }
       }
 
-      // 3. Evening Adhkar after Asr by configured delay.
+      // 3. Evening Adhkar (fixed time or after Asr by configured delay).
       if (reminders.eveningAdhkarEnabled) {
-        final asrTz = tz.TZDateTime.from(
-          schedule.timeOf(PrayerType.asr).toUtc(),
-          tzLocation,
-        );
-        final at = asrTz.add(
-          Duration(minutes: reminders.eveningAdhkarDelayMinutes),
-        );
+        final tz.TZDateTime at;
+        if (reminders.useFixedEveningTime) {
+          at = tz.TZDateTime(
+            tzLocation,
+            date.year,
+            date.month,
+            date.day,
+            reminders.eveningAdhkarHour,
+            reminders.eveningAdhkarMinute,
+          );
+        } else {
+          final asrTz = tz.TZDateTime.from(
+            schedule.timeOf(PrayerType.asr).toUtc(),
+            tzLocation,
+          );
+          at = asrTz.add(
+            Duration(minutes: reminders.eveningAdhkarDelayMinutes),
+          );
+        }
         if (at.toUtc().isAfter(nowUtc)) {
           planned.add(
             PlannedSmartReminder(
@@ -195,6 +232,30 @@ abstract final class SmartRemindersPlanner {
               body: 'حان وقت ورد أذكار المساء. حفظك الله بحفظه.',
               scheduledAt: at,
               routePayload: eveningAdhkarRoutePayload,
+            ),
+          );
+        }
+      }
+
+      // 3b. Sleep Adhkar daily reminder at configured local time.
+      if (reminders.sleepAdhkarEnabled) {
+        final at = tz.TZDateTime(
+          tzLocation,
+          date.year,
+          date.month,
+          date.day,
+          reminders.sleepAdhkarHour,
+          reminders.sleepAdhkarMinute,
+        );
+        if (at.toUtc().isAfter(nowUtc)) {
+          planned.add(
+            PlannedSmartReminder(
+              id: _sleepAdhkarBaseId + dayIndex,
+              kind: SmartReminderKind.sleepAdhkar,
+              title: 'أذكار النوم وسورة الملك',
+              body: 'اختم يومك بأذكار النوم وقراءة سورة الملك.',
+              scheduledAt: at,
+              routePayload: sleepAdhkarRoutePayload,
             ),
           );
         }
@@ -340,6 +401,7 @@ abstract final class SmartRemindersPlanner {
         final title = annualFastingTitleForHijriDay(
           tomorrowHijri.month,
           tomorrowHijri.day,
+          useArabicDigits: useArabicDigits,
         );
         if (title == null) {
           continue;

@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/wird_theme.dart';
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../domain/prayer_calculator.dart';
 import '../domain/prayer_entities.dart';
 import 'prayer_providers.dart';
@@ -52,10 +52,11 @@ class _MonthlyPrayerScreenState extends ConsumerState<MonthlyPrayerScreen> {
       ramadanUmmAlQuraPlus30: prayerState.settings.ramadanUmmAlQuraPlus30,
     );
 
-    final rawTitle = DateFormat('MMMM yyyy', 'ar').format(_visibleMonth);
-    final monthTitle = prefs.useArabicDigits
-        ? ArabicNormalizer.toArabicDigits(rawTitle)
-        : rawTitle;
+    final monthTitle = WirdNumberFormatter.formatDate(
+      _visibleMonth,
+      'MMMM yyyy',
+      useArabicDigits: prefs.useArabicDigits,
+    );
     final todayDate = prayerState.schedule.date;
 
     return Scaffold(

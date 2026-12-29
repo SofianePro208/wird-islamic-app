@@ -17,6 +17,7 @@ import '../../../core/widgets/shimmer_box.dart';
 import '../../prayer_times/presentation/prayer_providers.dart';
 import '../../quran/domain/audio_entities.dart';
 import '../../quran/domain/quran_entities.dart';
+import '../../quran/domain/quran_navigation_helper.dart';
 import '../../quran/presentation/ayah_quick_action_bar.dart';
 import '../../quran/presentation/mushaf_index_view.dart';
 import '../../quran/presentation/quran_providers.dart';
@@ -89,7 +90,18 @@ class _ScannedMushafReaderScreenState
         ),
       );
     }
-    _currentPage = edition.clampPage(widget.initialPage);
+    final resolvedBasePage = widget.initialPage > 1
+        ? widget.initialPage
+        : (widget.highlightSurahId != null && widget.highlightSurahId! > 1
+              ? MushafPageSyncHelper.mapPage(
+                  page: QuranNavigationHelper.startPageForSurah(
+                    widget.highlightSurahId!,
+                  ),
+                  fromTotalPages: QuranConstants.totalPages,
+                  toTotalPages: edition.totalPages,
+                )
+              : widget.initialPage);
+    _currentPage = edition.clampPage(resolvedBasePage);
     _lastSyncedSurah = widget.highlightSurahId ?? 1;
     _lastSyncedAyah = widget.highlightAyahNumber ?? 1;
     _pageController = PageController(initialPage: _currentPage - 1);

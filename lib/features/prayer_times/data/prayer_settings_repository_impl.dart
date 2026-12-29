@@ -20,6 +20,10 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
   static const _kPrayerModes = 'prayer_notification_modes_json';
   static const _kReminderMinutes = 'prayer_pre_adhan_reminder_minutes';
   static const _kAdhanSound = 'prayer_adhan_sound';
+  static const _kFajrAdhanSound = 'prayer_fajr_adhan_sound';
+  static const _kOngoingCountdownEnabled = 'prayer_ongoing_countdown_enabled';
+  static const _kOngoingCountdownShowHijri =
+      'prayer_ongoing_countdown_show_hijri';
   static const _kIqamahEnabled = 'prayer_iqamah_enabled';
   static const _kIqamahMinutes = 'prayer_iqamah_delay_minutes';
   static const _kSmartReminders = 'prayer_smart_reminders_json';
@@ -32,6 +36,7 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
     final modes = _readModes();
     final reminder = _prefs.getInt(_kReminderMinutes) ?? 0;
     final iqamahMinutes = _prefs.getInt(_kIqamahMinutes) ?? 10;
+    final rawFajrSound = _prefs.getString(_kFajrAdhanSound);
 
     return PrayerSettings(
       location: location,
@@ -43,6 +48,13 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
           ? reminder
           : 0,
       adhanSound: AdhanSoundOption.fromName(_prefs.getString(_kAdhanSound)),
+      fajrAdhanSound: rawFajrSound == null || rawFajrSound.isEmpty
+          ? null
+          : AdhanSoundOption.fromName(rawFajrSound),
+      ongoingCountdownEnabled:
+          _prefs.getBool(_kOngoingCountdownEnabled) ?? false,
+      ongoingCountdownShowHijri:
+          _prefs.getBool(_kOngoingCountdownShowHijri) ?? true,
       iqamahEnabled: _prefs.getBool(_kIqamahEnabled) ?? false,
       iqamahDelayMinutes:
           PrayerSettings.supportedIqamahMinutes.contains(iqamahMinutes)
@@ -135,6 +147,19 @@ final class SharedPrayerSettingsRepository implements PrayerSettingsRepository {
       await _prefs.setString(_kPrayerModes, jsonEncode(encodedModes));
       await _prefs.setInt(_kReminderMinutes, settings.preAdhanReminderMinutes);
       await _prefs.setString(_kAdhanSound, settings.adhanSound.name);
+      if (settings.fajrAdhanSound == null) {
+        await _prefs.remove(_kFajrAdhanSound);
+      } else {
+        await _prefs.setString(_kFajrAdhanSound, settings.fajrAdhanSound!.name);
+      }
+      await _prefs.setBool(
+        _kOngoingCountdownEnabled,
+        settings.ongoingCountdownEnabled,
+      );
+      await _prefs.setBool(
+        _kOngoingCountdownShowHijri,
+        settings.ongoingCountdownShowHijri,
+      );
       await _prefs.setBool(_kIqamahEnabled, settings.iqamahEnabled);
       await _prefs.setInt(_kIqamahMinutes, settings.iqamahDelayMinutes);
       await _prefs.setString(

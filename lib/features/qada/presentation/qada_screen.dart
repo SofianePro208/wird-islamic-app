@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../../core/utils/arabic_normalizer.dart';
+import '../../../core/utils/wird_number_formatter.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../hijri_calendar/presentation/hijri_providers.dart';
 import '../../privacy_lock/domain/privacy_lock_entities.dart';
@@ -392,13 +392,16 @@ class _PrayersTab extends ConsumerWidget {
   }
 }
 
-class _HistoryTab extends StatelessWidget {
+class _HistoryTab extends ConsumerWidget {
   const _HistoryTab({required this.history});
 
   final List<QadaHistoryEntry> history;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final useArabicDigits = ref.watch(
+      userPreferencesProvider.select((p) => p.useArabicDigits),
+    );
     if (history.isEmpty) {
       return const WirdEmptyView(
         icon: Icons.history_rounded,
@@ -406,7 +409,6 @@ class _HistoryTab extends StatelessWidget {
         subtitle: 'كل صلاة أو يوم صيام تُسجّل قضاءه سيظهر هنا بتاريخه.',
       );
     }
-    final fmt = DateFormat('yyyy/MM/dd HH:mm', 'ar');
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
       itemCount: history.length,
@@ -416,7 +418,13 @@ class _HistoryTab extends StatelessWidget {
         return ListTile(
           leading: const Icon(Icons.check_circle_outline_rounded),
           title: Text(item.labelAr),
-          subtitle: Text(fmt.format(item.timestamp)),
+          subtitle: Text(
+            WirdNumberFormatter.formatDate(
+              item.timestamp,
+              'yyyy/MM/dd HH:mm',
+              useArabicDigits: useArabicDigits,
+            ),
+          ),
         );
       },
     );
